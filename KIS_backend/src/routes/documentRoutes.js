@@ -11,12 +11,23 @@ const docxService = require('../services/docxService');
 const { formatNumber, getPeriodKey } = require('./documentTypeRoutes');
 const { resolveAllSteps } = require('../services/assigneeResolver');
 const { getDocflowSettings } = require('../utils/systemSettings');
+const { assertTransition, canTransition, ALL_STATUSES } = require('../utils/documentStateMachine');
+const { sanitizeDocValues, sanitizeHtmlBasic } = require('../utils/inputSafety');
+const { resolvePublicUri } = require('../utils/safePaths');
+const { getUserAccessLevel } = require('../utils/documentAccess');
+const {
+    validateDocumentFieldDates,
+    validateRequiredTemplateFields,
+    handleValidation
+} = require('../utils/validation');
 // =====================================================
 // ПАПКИ
 // =====================================================
 
 const documentsDir = path.join(__dirname, '../../public/uploads/documents');
 const attachmentsDir = path.join(__dirname, '../../public/uploads/doc-attachments');
+const documentsPublicDir = path.join(__dirname, '../../public');
+const dangerousAttachmentExt = new Set(['.html', '.htm', '.svg', '.js', '.mjs', '.php', '.phtml']);
 
 [documentsDir, attachmentsDir].forEach(dir => {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -43,8 +54,12 @@ const uploadAttachment = (req, res, next) => {
             storage: createAttachmentStorage(),
             limits: { fileSize: settings.max_file_size * 1024 * 1024 },
             fileFilter: (req, file, cb) => {
+                const rawName = path.extname(file.originalname).toLowerCase();
+                if (dangerousAttachmentExt.has(rawName)) {
+                    return cb(new Error(`Формат ${rawName} запрещён для вложений`), false);
+                }
                 if (!allowed.length) return cb(null, true);
-                const rawExt = path.extname(file.originalname).slice(1).toLowerCase();
+                const rawExt = rawName.slice(1);
                 const ext = aliases[rawExt] || rawExt;
                 if (!allowed.includes(ext) && !allowed.includes(rawExt)) {
                     return cb(new Error(`Формат .${rawExt} не разрешён для вложений документов`));
@@ -62,78 +77,8 @@ const uploadAttachment = (req, res, next) => {
 // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 // =====================================================
 
-/**
- * Проверка доступа пользователя к документу
- * Возвращает: 'full' | 'edit' | 'view' | null (нет доступа)
- */
-async function getUserAccessLevel(documentId, userId, isSuperAdmin = false, permissions = {}) {
-    // Супер-админ всегда full
-    if (isSuperAdmin) return 'full';
-    
-    const docResult = await query(
-        `SELECT created_by, department_id, status FROM documents WHERE id = $1 AND deleted_at IS NULL`,
-        [documentId]
-    );
-    
-    if (docResult.rows.length === 0) return null;
-    
-    const doc = docResult.rows[0];
-    
-    // Автор — всегда full
-    if (doc.created_by === userId) return 'full';
-    
-    // Проверка явного доступа
-    const userResult = await query(
-        `SELECT access_level FROM document_access 
-         WHERE document_id = $1 AND user_id = $2
-         ORDER BY CASE access_level WHEN 'full' THEN 3 WHEN 'edit' THEN 2 WHEN 'view' THEN 1 ELSE 0 END DESC
-         LIMIT 1`,
-        [documentId, userId]
-    );
-    
-    if (userResult.rows.length > 0) {
-        return userResult.rows[0].access_level;
-    }
-    
-    // Проверка доступа через подразделение пользователя
-    const userDept = await query(
-        `SELECT department_id FROM users WHERE id = $1`,
-        [userId]
-    );
-    
-    if (userDept.rows.length > 0 && userDept.rows[0].department_id) {
-        const deptResult = await query(
-            `SELECT access_level FROM document_access 
-             WHERE document_id = $1 AND department_id = $2
-             ORDER BY CASE access_level WHEN 'full' THEN 3 WHEN 'edit' THEN 2 WHEN 'view' THEN 1 ELSE 0 END DESC
-             LIMIT 1`,
-            [documentId, userDept.rows[0].department_id]
-        );
-        
-        if (deptResult.rows.length > 0) {
-            return deptResult.rows[0].access_level;
-        }
-    }
-    
-    // Проверка: пользователь — участник маршрута
-    const routeResult = await query(
-        `SELECT route_data FROM document_routes WHERE document_id = $1 ORDER BY id DESC LIMIT 1`,
-        [documentId]
-    );
-    
-    if (routeResult.rows.length > 0) {
-        const steps = routeResult.rows[0].route_data?.steps || [];
-        const isParticipant = steps.some(s => s.user_id === userId);
-        if (isParticipant) {
-            return 'view'; // участники маршрута — только просмотр, если не указано иное
-        }
-    }
-    
-    // Проверка глобального права view = 'all'
-    if (permissions.view === 'all') return 'view';
-    
-    return null;
-}
+// Проверка доступа к документу вынесена в общий модуль
+
 
 /**
  * Внутренний вызов нумерации для регистрации документа
@@ -186,19 +131,25 @@ async function generateRegNumber(client, type, userId) {
 async function buildPlaceholderData(template, fieldValues) {
     const templateData = template?.template_data || template || {};
     if (!templateData.placeholders) return {};
-    
-    const placeholders = templateData.placeholders;
+
+    const placeholders = sanitizeDocValues(templateData.placeholders);
+    fieldValues = sanitizeDocValues(fieldValues);
     const fields = templateData.fields || [];
     
     // Карта: key -> field (чтобы знать тип поля)
     const fieldsMap = {};
     for (const f of fields) {
-        if (f && f.key) fieldsMap[f.key] = f;
+        const key = f?.key;
+        if (key && !['__proto__', 'prototype', 'constructor'].includes(String(key))) {
+            fieldsMap[key] = f;
+        }
     }
     
     const result = {};
     
     for (const [placeholderName, sourceKey] of Object.entries(placeholders)) {
+        if (['__proto__', 'prototype', 'constructor'].includes(placeholderName)) continue;
+        if (typeof sourceKey !== 'string') continue;
         // sourceKey = "counterparty_id" | "counterparty.name" | "signer_id.fullName" | "amount"
         const parts = sourceKey.split('.');
         const fieldKey = parts[0];
@@ -309,6 +260,7 @@ router.get('/documents', authMiddleware, async (req, res) => {
             document_type_id,
             status,
             created_by_me = 'false',
+            pending_registration = 'false',
             limit = 50, 
             offset = 0,
             sort_by = 'created_at',
@@ -402,6 +354,11 @@ router.get('/documents', authMiddleware, async (req, res) => {
             sql += ` AND d.created_by = $${idx++}`;
             params.push(req.userId);
         }
+
+        // Очередь на регистрацию: согласованные/подписанные без номера
+        if (pending_registration === 'true') {
+            sql += ` AND d.reg_number IS NULL AND d.status IN ('approved', 'signed')`;
+        }
         
         if (search) {
             sql += ` AND (d.title ILIKE $${idx} OR d.reg_number ILIKE $${idx})`;
@@ -436,7 +393,7 @@ router.get('/documents', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Get documents error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -484,18 +441,10 @@ router.get('/documents/stats', authMiddleware, async (req, res) => {
 
         const whereSql = whereParts.join(' AND ');
 
-        const dueDateExpr = `COALESCE(
-            CASE WHEN d.field_values ? 'deadline' AND NULLIF(d.field_values->>'deadline', '') IS NOT NULL
-                 THEN (d.field_values->>'deadline')::date END,
-            CASE WHEN d.field_values ? 'due_date' AND NULLIF(d.field_values->>'due_date', '') IS NOT NULL
-                 THEN (d.field_values->>'due_date')::date END,
-            CASE WHEN d.field_values ? 'control_date' AND NULLIF(d.field_values->>'control_date', '') IS NOT NULL
-                 THEN (d.field_values->>'control_date')::date END,
-            CASE WHEN d.field_values ? 'execution_date' AND NULLIF(d.field_values->>'execution_date', '') IS NOT NULL
-                 THEN (d.field_values->>'execution_date')::date END,
-            CASE WHEN d.field_values ? 'term' AND NULLIF(d.field_values->>'term', '') IS NOT NULL
-                 THEN (d.field_values->>'term')::date END
-        )`;
+        const dateField = (key) => `CASE WHEN d.field_values ? '${key}'
+                 AND (d.field_values->>'${key}') ~ '^\\d{4}-\\d{2}-\\d{2}$'
+                 THEN (d.field_values->>'${key}')::date END`;
+        const dueDateExpr = `COALESCE(${dateField('deadline')}, ${dateField('due_date')}, ${dateField('control_date')}, ${dateField('execution_date')}, ${dateField('term')})`;
 
         const baseCte = `
             WITH visible_docs AS (
@@ -589,7 +538,7 @@ router.get('/documents/stats', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Get document stats error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -612,18 +561,10 @@ router.get('/documents/deadline-control', authMiddleware, async (req, res) => {
         const statusPlaceholders = activeStatuses.map(() => `$${idx++}`).join(', ');
         params.push(...activeStatuses);
 
-        const dueDateExpr = `COALESCE(
-            CASE WHEN d.field_values ? 'deadline' AND NULLIF(d.field_values->>'deadline', '') IS NOT NULL
-                 THEN (d.field_values->>'deadline')::date END,
-            CASE WHEN d.field_values ? 'due_date' AND NULLIF(d.field_values->>'due_date', '') IS NOT NULL
-                 THEN (d.field_values->>'due_date')::date END,
-            CASE WHEN d.field_values ? 'control_date' AND NULLIF(d.field_values->>'control_date', '') IS NOT NULL
-                 THEN (d.field_values->>'control_date')::date END,
-            CASE WHEN d.field_values ? 'execution_date' AND NULLIF(d.field_values->>'execution_date', '') IS NOT NULL
-                 THEN (d.field_values->>'execution_date')::date END,
-            CASE WHEN d.field_values ? 'term' AND NULLIF(d.field_values->>'term', '') IS NOT NULL
-                 THEN (d.field_values->>'term')::date END
-        )`;
+        const dateField = (key) => `CASE WHEN d.field_values ? '${key}'
+                 AND (d.field_values->>'${key}') ~ '^\\d{4}-\\d{2}-\\d{2}$'
+                 THEN (d.field_values->>'${key}')::date END`;
+        const dueDateExpr = `COALESCE(${dateField('deadline')}, ${dateField('due_date')}, ${dateField('control_date')}, ${dateField('execution_date')}, ${dateField('term')})`;
 
         const baseCte = `
             WITH raw_docs AS (
@@ -747,7 +688,7 @@ router.get('/documents/deadline-control', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Get deadline control error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -807,6 +748,30 @@ router.get('/documents/:id', authMiddleware, async (req, res) => {
         );
         doc.route = routeResult.rows[0] || null;
         
+        // Подставляем исполнителей этапов для отображения в интерфейсе
+        if (doc.route?.route_data?.steps?.length) {
+            const stepUserIds = [...new Set(
+                doc.route.route_data.steps
+                    .map(s => Number(s.user_id))
+                    .filter(id => Number.isInteger(id) && id > 0)
+            )];
+            if (stepUserIds.length > 0) {
+                const stepUsersResult = await query(
+                    `SELECT id, surname, name, patronymic FROM users WHERE id = ANY($1::int[])`,
+                    [stepUserIds]
+                );
+                const stepUsersMap = new Map(stepUsersResult.rows.map(u => [u.id, {
+                    id: u.id,
+                    full_name: [u.surname, u.name, u.patronymic].filter(Boolean).join(' ').trim()
+                }]));
+                doc.route.route_data.steps = doc.route.route_data.steps.map(s => ({
+                    ...s,
+                    user: stepUsersMap.get(Number(s.user_id)) || null,
+                    user_name: stepUsersMap.get(Number(s.user_id))?.full_name || null
+                }));
+            }
+        }
+        
         // Доступ
         const accessResult = await query(
             `SELECT da.*, u.surname, u.name, dpt.name as department_name
@@ -847,7 +812,7 @@ router.get('/documents/:id', authMiddleware, async (req, res) => {
         res.json({ document: doc });
     } catch (error) {
         console.error('Get document error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -868,11 +833,16 @@ router.post('/documents',
             workflow_template_id = null
         } = req.body;
         
-        if (!title) {
+        if (!title || !String(title).trim()) {
             return res.status(400).json({ 
                 error: 'Укажите название документа' 
             });
         }
+        if (String(title).trim().length > 500) {
+            return res.status(400).json({ error: 'Название документа слишком длинное' });
+        }
+
+        const safeFieldValues = validateDocumentFieldDates(sanitizeDocValues(field_values));
         
         // Определяем тип: если не передан — используем системный "simple"
         let finalTypeId = document_type_id;
@@ -913,6 +883,10 @@ router.post('/documents',
             }
             template = tmplResult.rows[0];
         }
+
+        if (template?.template_data?.fields) {
+            validateRequiredTemplateFields(template.template_data.fields, safeFieldValues);
+        }
         
         // Получаем отдел автора
         const userDept = await query(
@@ -936,7 +910,7 @@ router.post('/documents',
                     title.trim(),
                     finalTypeId,
                     template_id || null,
-                    JSON.stringify(field_values),
+                    JSON.stringify(safeFieldValues),
                     req.userId,
                     departmentId
                 ]
@@ -1045,7 +1019,7 @@ router.post('/documents',
             await client.query(
                 `INSERT INTO document_versions (document_id, version_number, field_values, comment, created_by)
                  VALUES ($1, 1, $2, 'Создание документа', $3)`,
-                [doc.id, JSON.stringify(field_values), req.userId]
+                [doc.id, JSON.stringify(safeFieldValues), req.userId]
             );
             
             return doc;
@@ -1053,8 +1027,9 @@ router.post('/documents',
         
         res.status(201).json({ document: result });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Create document error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1097,6 +1072,24 @@ router.put('/documents/:id', authMiddleware, async (req, res) => {
         
         // Нельзя редактировать поля после запуска маршрута
         const canEditFields = ['draft', 'revision'].includes(currentDoc.status);
+
+        if (title !== undefined && (!String(title).trim() || String(title).trim().length > 500)) {
+            return res.status(400).json({ error: 'Некорректное название документа' });
+        }
+
+        let safeFieldValues;
+        if (field_values !== undefined) {
+            safeFieldValues = validateDocumentFieldDates(sanitizeDocValues(field_values));
+            const templateFields = await query(
+                `SELECT t.template_data
+                   FROM documents d
+                   LEFT JOIN document_templates t ON t.id = d.template_id
+                  WHERE d.id = $1`,
+                [id]
+            );
+            const fields = templateFields.rows[0]?.template_data?.fields;
+            if (fields) validateRequiredTemplateFields(fields, safeFieldValues);
+        }
         
         await transaction(async (client) => {
             const updates = [];
@@ -1112,15 +1105,12 @@ router.put('/documents/:id', authMiddleware, async (req, res) => {
                 updates.push(`priority = $${idx++}`);
                 values.push(priority);
             }
-                        // Смена статуса (только для разрешённых переходов)
+                        // Смена статуса только по правилам конечного автомата
             if (status !== undefined) {
-                const allowedStatuses = [
-                    'draft', 'on_approval', 'revision', 'approved', 
-                    'signed', 'registered', 'archived', 'cancelled'
-                ];
-                if (!allowedStatuses.includes(status)) {
+                if (!ALL_STATUSES.includes(status)) {
                     throw new Error('Недопустимый статус');
                 }
+                assertTransition(currentDoc.status, status);
                 updates.push(`status = $${idx++}`);
                 values.push(status);
             }
@@ -1128,7 +1118,7 @@ router.put('/documents/:id', authMiddleware, async (req, res) => {
             let fieldValuesChanged = false;
             if (field_values !== undefined && canEditFields) {
                 updates.push(`field_values = $${idx++}`);
-                values.push(JSON.stringify(field_values));
+                values.push(JSON.stringify(safeFieldValues));
                 updates.push(`current_version = current_version + 1`);
                 fieldValuesChanged = true;
             }
@@ -1149,7 +1139,7 @@ router.put('/documents/:id', authMiddleware, async (req, res) => {
                 await client.query(
                     `INSERT INTO document_versions (document_id, version_number, field_values, comment, created_by)
                      VALUES ($1, $2, $3, 'Изменение полей', $4)`,
-                    [id, newVersion, JSON.stringify(field_values), req.userId]
+                    [id, newVersion, JSON.stringify(safeFieldValues), req.userId]
                 );
             }
             
@@ -1229,8 +1219,9 @@ router.put('/documents/:id', authMiddleware, async (req, res) => {
         
         res.json({ document: updatedResult.rows[0] });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Update document error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1258,7 +1249,7 @@ router.delete('/documents/:id', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Delete document error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1303,7 +1294,7 @@ router.post('/documents/:id/generate', authMiddleware, async (req, res) => {
             return res.status(400).json({ error: 'У документа нет .docx-шаблона' });
         }
         
-        const templatePath = path.join(__dirname, '../../public', doc.template_file_uri);
+        const templatePath = resolvePublicUri(documentsPublicDir, doc.template_file_uri);
         if (!fs.existsSync(templatePath)) {
             return res.status(404).json({ error: 'Файл шаблона не найден на диске' });
         }
@@ -1337,7 +1328,7 @@ router.post('/documents/:id/generate', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Generate document error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1366,7 +1357,7 @@ router.get('/documents/:id/download', authMiddleware, async (req, res) => {
             return res.status(404).json({ error: 'Файл не сгенерирован' });
         }
         
-        const filePath = path.join(__dirname, '../../public', result.rows[0].generated_file_uri);
+        const filePath = resolvePublicUri(documentsPublicDir, result.rows[0].generated_file_uri);
         if (!fs.existsSync(filePath)) {
             return res.status(404).json({ error: 'Файл не найден на диске' });
         }
@@ -1374,7 +1365,7 @@ router.get('/documents/:id/download', authMiddleware, async (req, res) => {
         res.download(filePath, result.rows[0].generated_file_name || 'document.docx');
     } catch (error) {
         console.error('Download document error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1383,20 +1374,19 @@ router.get('/documents/:id/download', authMiddleware, async (req, res) => {
 // =====================================================
 
 router.post('/documents/:id/register', authMiddleware, async (req, res) => {
+    const documentId = Number(req.params.id);
+    if (!Number.isInteger(documentId) || documentId <= 0) {
+        return res.status(400).json({ error: 'Некорректный ID документа' });
+    }
+
+    // Регистрация — явное право делопроизводителя, а не «полный доступ» автора.
+    const canRegister = req.user?.is_super_admin === true ||
+        req.documentsPermissions?.register === true;
+    if (!canRegister) {
+        return res.status(403).json({ error: 'Нет прав на регистрацию документов' });
+    }
+
     try {
-        const { id } = req.params;
-        
-        const accessLevel = await getUserAccessLevel(
-            parseInt(id), 
-            req.userId, 
-            req.user?.is_super_admin, 
-            req.documentsPermissions || {}
-        );
-        
-        if (accessLevel !== 'full' && !req.documentsPermissions?.register && !req.user?.is_super_admin) {
-            return res.status(403).json({ error: 'Нет прав на регистрацию' });
-        }
-        
         const result = await transaction(async (client) => {
             const docResult = await client.query(
                 `SELECT d.*, dt.numbering_pattern, dt.numbering_reset_period, dt.numbering_next, dt.code
@@ -1404,17 +1394,27 @@ router.post('/documents/:id/register', authMiddleware, async (req, res) => {
                  JOIN document_types dt ON d.document_type_id = dt.id
                  WHERE d.id = $1 AND d.deleted_at IS NULL
                  FOR UPDATE`,
-                [id]
+                [documentId]
             );
             
             if (docResult.rows.length === 0) {
-                throw new Error('Документ не найден');
+                const error = new Error('Документ не найден');
+                error.status = 404;
+                throw error;
             }
             
             const doc = docResult.rows[0];
             
             if (doc.reg_number) {
-                throw new Error('Документ уже зарегистрирован');
+                const error = new Error('Документ уже зарегистрирован');
+                error.status = 400;
+                throw error;
+            }
+
+            if (!canTransition(doc.status, 'registered')) {
+                const error = new Error('Документ можно зарегистрировать только после согласования или подписания');
+                error.status = 400;
+                throw error;
             }
             
             // Генерируем номер
@@ -1433,7 +1433,7 @@ router.post('/documents/:id/register', authMiddleware, async (req, res) => {
                      registered_by = $2, status = 'registered', updated_at = CURRENT_TIMESTAMP
                  WHERE id = $3
                  RETURNING *`,
-                [regNumber, req.userId, id]
+                [regNumber, req.userId, documentId]
             );
             
             return updateResult.rows[0];
@@ -1441,8 +1441,11 @@ router.post('/documents/:id/register', authMiddleware, async (req, res) => {
         
         res.json({ document: result, reg_number: result.reg_number });
     } catch (error) {
+        if (error.status) {
+            return res.status(error.status).json({ error: error.message });
+        }
         console.error('Register document error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1450,6 +1453,22 @@ router.post('/documents/:id/register', authMiddleware, async (req, res) => {
 router.get('/documents/:id/preview-reg-number', authMiddleware, async (req, res) => {
     try {
         const { id } = req.params;
+
+        const canRegister = req.user?.is_super_admin === true ||
+            req.documentsPermissions?.register === true;
+        if (!canRegister) {
+            return res.status(403).json({ error: 'Нет прав на регистрацию документов' });
+        }
+
+        const accessLevel = await getUserAccessLevel(
+            parseInt(id),
+            req.userId,
+            req.user?.is_super_admin,
+            req.documentsPermissions || {}
+        );
+        if (!accessLevel) {
+            return res.status(403).json({ error: 'Нет доступа к документу' });
+        }
         
         const result = await query(
             `SELECT dt.numbering_pattern, dt.numbering_reset_period, dt.numbering_next, dt.code, dt.id as type_id
@@ -1479,7 +1498,7 @@ router.get('/documents/:id/preview-reg-number', authMiddleware, async (req, res)
         res.json({ next_reg_number: previewNumber });
     } catch (error) {
         console.error('Preview reg number error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1514,7 +1533,7 @@ router.get('/documents/:id/versions', authMiddleware, async (req, res) => {
         res.json({ versions: result.rows });
     } catch (error) {
         console.error('Get versions error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1564,7 +1583,7 @@ router.post('/documents/:id/attachments',
     } catch (error) {
         console.error('Upload attachment error:', error);
         if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1593,7 +1612,7 @@ router.delete('/documents/:docId/attachments/:attachmentId', authMiddleware, asy
         }
         
         // Удаляем файл с диска
-        const filePath = path.join(__dirname, '../../public', result.rows[0].file_uri);
+        const filePath = resolvePublicUri(documentsPublicDir, result.rows[0].file_uri);
         if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
         
         await query(`DELETE FROM document_attachments WHERE id = $1`, [attachmentId]);
@@ -1601,76 +1620,10 @@ router.delete('/documents/:docId/attachments/:attachmentId', authMiddleware, asy
         res.json({ success: true });
     } catch (error) {
         console.error('Delete attachment error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
-// =====================================================
-// ПРЕДПРОСМОТР С ПОДСТАНОВКОЙ (live-preview)
-// =====================================================
-
-router.post('/documents/:id/preview-with-data', authMiddleware, async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { field_values } = req.body;
-        
-        const accessLevel = await getUserAccessLevel(
-            parseInt(id), 
-            req.userId, 
-            req.user?.is_super_admin, 
-            req.documentsPermissions || {}
-        );
-        
-        if (!accessLevel) {
-            return res.status(403).json({ error: 'Нет доступа' });
-        }
-        
-        const docResult = await query(
-            `SELECT tmpl.template_data, tmpl.template_file_uri, d.field_values
-             FROM documents d
-             LEFT JOIN document_templates tmpl ON d.template_id = tmpl.id
-             WHERE d.id = $1`,
-            [id]
-        );
-        
-        if (docResult.rows.length === 0 || !docResult.rows[0].template_file_uri) {
-            return res.status(404).json({ error: 'Шаблон не найден' });
-        }
-        
-        const doc = docResult.rows[0];
-        const valuesToUse = field_values || doc.field_values || {};
-        
-        // Строим данные для подстановки
-        const placeholderData = await buildPlaceholderData(
-            { template_data: doc.template_data },
-            valuesToUse
-        );
-        
-        // Генерируем во временный файл
-        const tempFilename = `preview_${uuidv4()}.docx`;
-        const tempPath = path.join(documentsDir, tempFilename);
-        const templatePath = path.join(__dirname, '../../public', doc.template_file_uri);
-        
-        if (!fs.existsSync(templatePath)) {
-            return res.status(404).json({ error: 'Файл шаблона не найден' });
-        }
-        
-        await docxService.generateDocx(templatePath, placeholderData, tempPath);
-        
-        // Конвертируем в HTML
-        const { html } = await docxService.docxToHtml(tempPath);
-        
-        // Удаляем временный файл
-        setTimeout(() => {
-            if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
-        }, 5000);
-        
-        res.json({ html });
-    } catch (error) {
-        console.error('Preview with data error:', error);
-        res.status(500).json({ error: error.message });
-    }
-});
 // =====================================================
 // ПРЕДПРОСМОТР ДОКУМЕНТА С ДАННЫМИ (live-preview в карточке просмотра)
 // =====================================================
@@ -1721,7 +1674,7 @@ router.post('/documents/:id/preview-with-data', authMiddleware, async (req, res)
             });
         }
         
-        const templatePath = path.join(__dirname, '../../public', doc.template_file_uri);
+        const templatePath = resolvePublicUri(documentsPublicDir, doc.template_file_uri);
         
         if (!fs.existsSync(templatePath)) {
             return res.status(404).json({ 
@@ -1749,7 +1702,7 @@ router.post('/documents/:id/preview-with-data', authMiddleware, async (req, res)
         let html = '';
         try {
             const convResult = await docxService.docxToHtml(tempPath);
-            html = convResult.html || '';
+            html = sanitizeHtmlBasic(convResult.html || '');
         } finally {
             // Удаляем временный файл
             setTimeout(() => {

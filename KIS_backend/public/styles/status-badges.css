@@ -1,0 +1,171 @@
+﻿/* Единые бейджи статусов: мягкие пилюли на токенах темы */
+
+.status-badge,
+.task-status-badge,
+.task-view-badge,
+.task-id-badge,
+.doc-status-badge,
+.doc-editor-status-badge,
+.doc-view-status-badge,
+.priority-badge,
+.task-priority-badge,
+.task-due,
+.workflow-status,
+.form-editor-badge,
+.builtin-badge,
+.template-version,
+.template-scope-badge,
+.role-card-badge,
+.role-badge,
+.session-badge,
+.structure-employe-status,
+.notif-category-badge,
+.notif-priority-badge,
+.notification-priority,
+.sa-step-type-badge,
+.step-type-badge,
+.wf-step-type-badge,
+.doc-view-route-my-badge,
+.chat-settings-role-badge {
+  --badge-fg: var(--c_surf_txt);
+  --badge-bg: var(--c_surf_alt);
+  --badge-border: var(--c_border);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-height: 22px;
+  padding: 3px 10px;
+  border: 1px solid var(--badge-border);
+  border-radius: 12px;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  vertical-align: middle;
+  box-shadow: none;
+}
+
+/* Успех / завершено */
+.status-badge.status-active, .status-badge.status-completed, .status-badge.completed, .status-badge.approved, .status-badge.signed, .status-badge.ok, .status-badge.active, .status-badge.all,
+.task-status-badge.status-active, .task-status-badge.status-completed, .task-status-badge.completed,
+.task-view-badge.status-active, .task-view-badge.status-completed, .task-view-badge.completed,
+.doc-status-badge.approved, .doc-status-badge.signed, .doc-status-badge.completed,
+.doc-editor-status-badge.approved, .doc-editor-status-badge.signed,
+.doc-view-status-badge.approved, .doc-view-status-badge.signed,
+.priority-badge.low,
+.task-priority-badge.low,
+.task-due.ok,
+.workflow-status.status-active,
+.structure-employe-status.status-active,
+.notif-category-badge.success, .notif-category-badge.approved,
+.notif-priority-badge.low,
+.notification-priority.low,
+.sa-step-type-badge.approval,
+.wf-step-type-badge.approval,
+.template-scope-badge[data-scope="all"] {
+  --badge-fg: var(--c_success);
+  --badge-bg: var(--c_success-bg);
+  --badge-border: color-mix(in srgb, var(--c_success) 35%, transparent);
+}
+
+/* Внимание / ожидание */
+.status-badge.pending, .status-badge.status-pending, .status-badge.revision, .status-badge.soon, .status-badge.high, .status-badge.away, .status-badge.status-away,
+.task-status-badge.status-pending, .task-status-badge.pending,
+.task-view-badge.status-pending,
+.doc-status-badge.revision, .doc-status-badge.draft-revision,
+.doc-editor-status-badge.revision,
+.doc-view-status-badge.revision,
+.priority-badge.high,
+.task-priority-badge.high,
+.task-due.soon,
+.workflow-status.status-draft, .workflow-status.pending,
+.structure-employe-status.status-away,
+.notif-category-badge.warning,
+.notif-priority-badge.high,
+.notification-priority.high,
+.sa-step-type-badge.review,
+.wf-step-type-badge.review,
+.template-scope-badge[data-scope="restricted"] {
+  --badge-fg: var(--c_warning);
+  --badge-bg: var(--c_warning-bg);
+  --badge-border: color-mix(in srgb, var(--c_warning) 35%, transparent);
+}
+
+/* Ошибка / отмена */
+.status-badge.cancelled, .status-badge.status-cancelled, .status-badge.critical, .status-badge.overdue, .status-badge.blocked, .status-badge.status-blocked, .status-badge.rejected,
+.task-status-badge.status-cancelled, .task-status-badge.cancelled,
+.task-view-badge.status-cancelled,
+.doc-status-badge.cancelled, .doc-status-badge.rejected,
+.doc-editor-status-badge.cancelled,
+.doc-view-status-badge.cancelled,
+.priority-badge.critical,
+.task-priority-badge.critical,
+.task-due.overdue,
+.workflow-status.status-error, .workflow-status.cancelled,
+.structure-employe-status.status-blocked,
+.notif-category-badge.error,
+.notif-priority-badge.critical,
+.notification-priority.critical {
+  --badge-fg: var(--c_error);
+  --badge-bg: var(--c_error-bg);
+  --badge-border: color-mix(in srgb, var(--c_error) 35%, transparent);
+}
+
+/* Процесс / информация */
+.status-badge.in_progress, .status-badge.status-in_progress, .status-badge.on_approval, .status-badge.registered, .status-badge.medium, .status-badge.normal,
+.task-status-badge.status-in_progress, .task-status-badge.in_progress,
+.task-view-badge.status-in_progress,
+.doc-status-badge.on_approval, .doc-status-badge.registered, .doc-status-badge.in_progress,
+.doc-editor-status-badge.on_approval,
+.doc-view-status-badge.on_approval, .doc-view-status-badge.registered,
+.priority-badge.medium,
+.task-priority-badge.medium,
+.workflow-status.in_progress,
+.notif-category-badge.info, .notif-category-badge.message,
+.notif-priority-badge.normal,
+.notification-priority.normal,
+.sa-step-type-badge.signature,
+.wf-step-type-badge.signature,
+.template-scope-badge[data-scope="department"] {
+  --badge-fg: var(--c_info);
+  --badge-bg: var(--c_info-bg);
+  --badge-border: color-mix(in srgb, var(--c_info) 35%, transparent);
+}
+
+/* Нейтральные */
+.status-badge.draft, .status-badge.status-draft, .status-badge.archived, .status-badge.status-archived, .status-badge.inactive, .status-badge.status-inactive, .status-badge.offline, .status-badge.status-offline,
+.task-status-badge.draft,
+.doc-status-badge.draft, .doc-status-badge.archived,
+.doc-editor-status-badge.draft,
+.doc-view-status-badge.draft, .doc-view-status-badge.archived,
+.workflow-status.status-archived, .workflow-status.draft,
+.structure-employe-status.status-inactive, .structure-employe-status.status-offline,
+.notif-category-badge.system,
+.template-scope-badge[data-scope="personal"] {
+  --badge-fg: var(--c_surf_txt);
+  --badge-bg: var(--c_surf_alt);
+  --badge-border: var(--c_border);
+}
+
+/* Акцентные (роль/метка без статуса) */
+.task-id-badge,
+.form-editor-badge,
+.builtin-badge,
+.template-version,
+.role-card-badge,
+.role-badge,
+.session-badge,
+.doc-view-route-my-badge,
+.chat-settings-role-badge {
+  --badge-fg: var(--c_acc);
+  --badge-bg: var(--c_acchalf);
+  --badge-border: color-mix(in srgb, var(--c_acc) 35%, transparent);
+}

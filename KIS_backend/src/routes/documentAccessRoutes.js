@@ -173,7 +173,7 @@ router.get('/documents/:id/assignees', authMiddleware, async (req, res) => {
         res.json({ assignees: await loadAssignees(id) });
     } catch (error) {
         console.error('Get document assignees error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -266,7 +266,7 @@ router.put('/documents/:id/assignees', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Assign document error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -337,7 +337,8 @@ router.get('/documents/:id/access', authMiddleware, async (req, res) => {
                 `SELECT u.id, u.surname, u.name, u.patronymic, u.avatar_uri, p.name as post_name
                  FROM users u
                  LEFT JOIN posts p ON u.post_id = p.id
-                 WHERE u.id = ANY($1::int[])`,
+                 WHERE u.id = ANY($1::int[])
+                   AND u.is_super_admin = false`,
                 [routeUserIds]
             );
             
@@ -375,7 +376,7 @@ router.get('/documents/:id/access', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Get document access error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -447,7 +448,7 @@ router.post('/documents/:id/access/users', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Add user access error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -516,7 +517,7 @@ router.post('/documents/:id/access/departments', authMiddleware, async (req, res
         });
     } catch (error) {
         console.error('Add department access error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -610,7 +611,7 @@ router.post('/documents/:id/access/batch', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Batch add access error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -646,7 +647,7 @@ router.put('/documents/:id/access/:accessId', authMiddleware, async (req, res) =
         res.json({ success: true, access: result.rows[0] });
     } catch (error) {
         console.error('Update access level error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -677,7 +678,7 @@ router.delete('/documents/:id/access/:accessId', authMiddleware, async (req, res
         res.json({ success: true, deleted: result.rows[0] });
     } catch (error) {
         console.error('Delete access error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -718,7 +719,7 @@ router.delete('/documents/:id/access/users/:userId', authMiddleware, async (req,
         res.json({ success: true, deleted_count: result.rows.length });
     } catch (error) {
         console.error('Delete user access error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -749,7 +750,7 @@ router.delete('/documents/:id/access/departments/:deptId', authMiddleware, async
         res.json({ success: true });
     } catch (error) {
         console.error('Delete department access error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -797,7 +798,8 @@ router.get('/documents/:id/effective-access', authMiddleware, async (req, res) =
                 `SELECT DISTINCT u.id as user_id, u.surname, u.name, u.patronymic, u.avatar_uri
                  FROM users u
                  WHERE u.department_id = ANY($1::int[])
-                   AND u.deleted_at IS NULL`,
+                   AND u.deleted_at IS NULL
+                   AND u.is_super_admin = false`,
                 [deptIds]
             );
             deptUsers = deptUsersResult.rows;
@@ -829,8 +831,9 @@ router.get('/documents/:id/effective-access', authMiddleware, async (req, res) =
                  FROM users u
                  LEFT JOIN posts p ON u.post_id = p.id
                  LEFT JOIN departments d ON u.department_id = d.id
-                 WHERE u.id = ANY($1::int[])`,
-                [userIdsArray]
+                 WHERE u.id = ANY($1::int[])
+                   AND (u.is_super_admin = false OR $2::boolean = true)`,
+                [userIdsArray, req.user?.is_super_admin === true]
             );
             
             users = usersResult.rows.map(u => {
@@ -863,7 +866,7 @@ router.get('/documents/:id/effective-access', authMiddleware, async (req, res) =
         res.json({ users });
     } catch (error) {
         console.error('Get effective access error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 

@@ -3,16 +3,35 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { query } = require('../config/database');
-const { authMiddleware } = require('../middleware/auth');  // ← ДОБАВИТЬ ЭТУ СТРОКУ
+const { authMiddleware, closeExpiredSessions } = require('../middleware/auth');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const useragent = require('useragent');
+const crypto = require('crypto');
+const { writeAuditLog } = require('../middleware/audit');
+const { validateBirthday, validateEmail, validatePhone, handleValidation } = require('../utils/validation');
+
+const SESSION_IDLE_TTL_MS = 60 * 60 * 1000;
+const JWT_TTL = process.env.JWT_TOKEN_TTL || '30d';
+
+function issueToken(user) {
+    return jwt.sign(
+        { id: user.id, username: user.username, email: user.email, jti: crypto.randomUUID() },
+        process.env.JWT_SECRET,
+        { expiresIn: JWT_TTL }
+    );
+}
 
 // Регистрация
 router.post('/register', async (req, res) => {
     console.log('📝 Register request');
-    
+
+    // Публичная регистрация по умолчанию закрыта — пользователей создаёт администратор.
+    if (process.env.ALLOW_PUBLIC_REGISTRATION !== 'true') {
+        return res.status(403).json({ error: 'Регистрация доступна только через администратора' });
+    }
+
     try {
         const { username, surname, name, patronymic, birthday, postId, departmentId, email, telNum, password } = req.body;
 
@@ -31,9 +50,15 @@ router.post('/register', async (req, res) => {
         if (!email) return res.status(400).json({ error: 'email required' });
         if (!telNum) return res.status(400).json({ error: 'telNum required' });
         if (!password) return res.status(400).json({ error: 'password required' });
+        if (String(password).length < 6 || String(password).length > 128) {
+            return res.status(400).json({ error: 'Пароль должен быть от 6 до 128 символов' });
+        }
+        const birthdayNormalized = validateBirthday(birthday, { required: true });
+        const emailNormalized = validateEmail(email, { required: true });
+        const phoneNormalized = validatePhone(telNum, { required: true });
 
         // Проверка существования
-        const existingEmail = await query('SELECT id FROM users WHERE email = $1', [email]);
+        const existingEmail = await query('SELECT id FROM users WHERE email = $1', [emailNormalized]);
         if (existingEmail.rows.length > 0) {
             return res.status(400).json({ error: 'Email already exists' });
         }
@@ -52,16 +77,17 @@ router.post('/register', async (req, res) => {
             `INSERT INTO users (username, surname, name, patronymic, birthday, post_id, department_id, email, tel_num, password_hash, role_id)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 2)
              RETURNING id, username, surname, name, email`,
-            [username, surname, name, patronymic || null, birthday, postId || null, departmentId || null, email, telNum, passwordHash]
+            [String(username).trim(), String(surname).trim(), String(name).trim(), patronymic || null, birthdayNormalized, postId || null, departmentId || null, emailNormalized, phoneNormalized, passwordHash]
         );
 
         const user = result.rows[0];
 
-        // Генерируем токен
-        const token = jwt.sign(
-            { id: user.id, username: user.username, email: user.email },
-            process.env.JWT_SECRET || 'secretkey',
-            { expiresIn: '7d' }
+        // Генерируем токен и сессию
+        const token = issueToken(user);
+        await query(
+            `INSERT INTO sessions (user_id, token, is_current, is_active, started_at, expires_at)
+             VALUES ($1, $2, true, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + ($3 || ' milliseconds')::interval)`,
+            [user.id, token, String(SESSION_IDLE_TTL_MS)]
         );
 
         req.audit = {
@@ -75,8 +101,12 @@ router.post('/register', async (req, res) => {
         res.status(201).json({ success: true, user, token });
 
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
+        if (error.code === '23505') {
+            return res.status(400).json({ error: 'Email, телефон или имя пользователя уже используется' });
+        }
         console.error('Registration error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -88,17 +118,31 @@ router.post('/login', async (req, res) => {
         const { emailOrUsername, password } = req.body;
 
         if (!emailOrUsername || !password) {
-            return res.status(400).json({ error: 'Login and password required' });
+            return res.status(400).json({ error: 'Укажите логин и пароль' });
         }
 
-        // Ищем пользователя
-        let user = await query(`SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL`, [emailOrUsername]);
+        const loginValue = String(emailOrUsername).trim();
+
+        // Ищем пользователя: логин, email или телефон из профиля.
+        let user = await query(`SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL`, [loginValue]);
         if (user.rows.length === 0) {
-            user = await query(`SELECT * FROM users WHERE username = $1 AND deleted_at IS NULL`, [emailOrUsername]);
+            user = await query(`SELECT * FROM users WHERE lower(username) = lower($1) AND deleted_at IS NULL`, [loginValue]);
+        }
+        if (user.rows.length === 0) {
+            const digitsOnly = loginValue.replace(/[^0-9+]/g, '');
+            if (/^\+?[0-9]{10,15}$/.test(digitsOnly)) {
+                user = await query(
+                    `SELECT * FROM users
+                     WHERE deleted_at IS NULL
+                       AND regexp_replace(tel_num, '[^0-9+]', '', 'g') = $1
+                     LIMIT 1`,
+                    [digitsOnly]
+                );
+            }
         }
 
         if (user.rows.length === 0) {
-            return res.status(401).json({ error: 'Invalid login or password' });
+            return res.status(401).json({ error: 'Неверный логин или пароль' });
         }
 
         const foundUser = user.rows[0];
@@ -115,27 +159,62 @@ router.post('/login', async (req, res) => {
         // Проверяем пароль
         const isValid = await bcrypt.compare(password, foundUser.password_hash);
         if (!isValid) {
-            return res.status(401).json({ error: 'Invalid login or password' });
+            try {
+                await writeAuditLog({
+                    audit: {
+                        userId: foundUser.id,
+                        action: 'FAILED LOGIN',
+                        entityType: 'auth',
+                        newData: { login: emailOrUsername }
+                    },
+                    userId: foundUser.id,
+                    method: 'POST',
+                    originalUrl: '/api/auth/login',
+                    body: {},
+                    ip: req.ip,
+                    headers: req.headers
+                });
+            } catch (auditError) {
+                console.error('Failed-login audit error:', auditError.message);
+            }
+            return res.status(401).json({ error: 'Неверный логин или пароль' });
         }
 
-        // Генерируем токен
-         // Генерируем токен
-        const token = jwt.sign(
-            { id: foundUser.id, username: foundUser.username, email: foundUser.email },
-            process.env.JWT_SECRET || 'secretkey',
-            { expiresIn: '7d' }
-        );
-        
+        // Генерируем токен с уникальным jti (исключает коллизии при двух логинах в одну секунду)
+        const token = issueToken(foundUser);
+
         // Получаем информацию об устройстве и браузере
-        const userAgent = req.headers['user-agent'] || '';
+        const userAgent = (req.headers['user-agent'] || '').slice(0, 500);
         const deviceInfo = getDeviceInfo(userAgent);
         const location = await getLocationByIp(req.ip || 'unknown');
-        
+
+        // Просроченные сессии больше не считаются активными.
+        const expiredSessions = await closeExpiredSessions(foundUser.id);
+        expiredSessions.forEach(session => {
+            req.app.locals.closeUserSockets?.(foundUser.id, 1008, 'Сессия истекла', session.token);
+        });
+
+        // Повторный вход из того же браузера заменяет предыдущую сессию,
+        // иначе старый токен оставался бы «активным» до истечения TTL.
+        await query(
+            `UPDATE sessions
+             SET is_active = false, is_current = false
+             WHERE user_id = $1 AND is_active = true
+               AND COALESCE(user_agent, '') = $2
+               AND COALESCE(host(ip_address), '') = $3`,
+            [foundUser.id, userAgent, req.ip || '']
+        );
+        await query(
+            `UPDATE sessions SET is_current = false
+             WHERE user_id = $1 AND is_current = true`,
+            [foundUser.id]
+        );
+
         // Сохраняем новую сессию как активную
         await query(
-            `INSERT INTO sessions (user_id, token, application, device, location, ip_address, user_agent, is_current, is_active, started_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, true, true, CURRENT_TIMESTAMP)`,
-            [foundUser.id, token, deviceInfo.application, deviceInfo.device, location, req.ip || 'unknown', userAgent]
+            `INSERT INTO sessions (user_id, token, application, device, location, ip_address, user_agent, is_current, is_active, started_at, expires_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, true, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + ($8 || ' milliseconds')::interval)`,
+            [foundUser.id, token, deviceInfo.application, deviceInfo.device, location, req.ip || 'unknown', userAgent, String(SESSION_IDLE_TTL_MS)]
         );
         
         delete foundUser.password_hash;
@@ -152,7 +231,7 @@ router.post('/login', async (req, res) => {
 
     } catch (error) {
         console.error('Login error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Выход
@@ -171,6 +250,7 @@ router.post('/logout', authMiddleware, async (req, res) => {
             
             if (result.rows.length > 0) {
                 console.log(`✅ Session ${result.rows[0].id} marked as inactive`);
+                req.app.locals.closeUserSockets?.(req.userId, 1008, 'Сессия завершена', token);
             } else {
                 console.log('⚠️ Session not found for token');
             }
@@ -180,30 +260,28 @@ router.post('/logout', authMiddleware, async (req, res) => {
         res.json({ success: true, message: 'Выход выполнен' });
     } catch (error) {
         console.error('Logout error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Проверка токена (получение текущего пользователя)
-router.get('/me', async (req, res) => {
+router.get('/me', authMiddleware, async (req, res) => {
     try {
-        const token = req.header('Authorization')?.replace('Bearer ', '');
-        if (!token) {
-            return res.status(401).json({ error: 'No token' });
-        }
-
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secretkey');
-        
         const result = await query(
             `SELECT u.id, u.username, u.surname, u.name, u.patronymic, 
                     u.email, u.tel_num, u.avatar_uri, u.status, 
                     u.role_id, u.is_super_admin, u.department_id,
+                    u.birthday, u.created_at, u.start_date,
+                    r.name as role_name,
                     p.name as post_name, 
-                    d.name as department_name
+                    d.name as department_name,
+                    TRIM(CONCAT_WS(' ', m.surname, m.name, m.patronymic)) as manager_name
              FROM users u
+             LEFT JOIN roles r ON u.role_id = r.id
              LEFT JOIN posts p ON u.post_id = p.id
              LEFT JOIN departments d ON u.department_id = d.id
+             LEFT JOIN users m ON m.id = d.manager_id
              WHERE u.id = $1 AND u.deleted_at IS NULL`,
-            [decoded.id]
+            [req.userId]
         );
 
         if (result.rows.length === 0) {
@@ -211,13 +289,7 @@ router.get('/me', async (req, res) => {
         }
 
         const user = result.rows[0];
-        console.log('✅ /me returning user:', { 
-            id: user.id, 
-            username: user.username, 
-            tel_num: user.tel_num,
-            post_name: user.post_name,
-            department_name: user.department_name
-        });
+        console.log('✅ /me returning user:', user.id);
 
         res.json({ user });
     } catch (error) {
@@ -225,6 +297,39 @@ router.get('/me', async (req, res) => {
         res.status(401).json({ error: 'Invalid token' });
     }
 });
+
+// Статистика текущего пользователя для профиля
+router.get('/profile-stats', authMiddleware, async (req, res) => {
+    try {
+        const userId = req.userId;
+        const result = await query(
+            `SELECT
+                (SELECT COUNT(*)::int FROM tasks
+                 WHERE deleted_at IS NULL AND assigned_to = $1
+                   AND status NOT IN ('completed', 'cancelled')) AS tasks_active,
+                (SELECT COUNT(*)::int FROM tasks
+                 WHERE deleted_at IS NULL AND assigned_to = $1 AND status = 'completed') AS tasks_completed,
+                (SELECT COUNT(*)::int FROM documents
+                 WHERE deleted_at IS NULL AND created_by = $1) AS documents,
+                (SELECT COUNT(*)::int
+                 FROM document_routes dr
+                 JOIN documents d ON d.id = dr.document_id
+                 WHERE dr.is_started = true AND d.deleted_at IS NULL
+                   AND d.status IN ('on_approval', 'approved', 'signed')
+                   AND (d.created_by = $1 OR dr.created_by = $1)) AS processes,
+                (SELECT COUNT(*)::int FROM chat_participants WHERE user_id = $1) AS chats,
+                (SELECT COUNT(*)::int FROM notifications
+                 WHERE user_id = $1 AND is_read = false
+                   AND (expires_at IS NULL OR expires_at > NOW())) AS unread`,
+            [userId]
+        );
+        res.json(result.rows[0]);
+    } catch (error) {
+        console.error('❌ /profile-stats error:', error.message);
+        res.status(500).json({ error: 'Не удалось загрузить статистику' });
+    }
+});
+
 // Смена пароля
 router.post('/change-password', authMiddleware, async (req, res) => {
     try {
@@ -253,31 +358,76 @@ router.post('/change-password', authMiddleware, async (req, res) => {
         const newHash = await bcrypt.hash(newPassword, salt);
         
         await query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [newHash, userId]);
-        
-        res.json({ success: true });
+        await query(`UPDATE sessions SET is_active = false, is_current = false WHERE user_id = $1`, [userId]);
+        req.app.locals.closeUserSockets?.(req.userId, 1008, 'Пароль изменён');
+
+        res.json({ success: true, message: 'Пароль изменён. Войдите снова.' });
     } catch (error) {
         console.error('Change password error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
-// Обновление профиля (email, телефон)
+// Обновление профиля (email, телефон, дата рождения)
 router.put('/update-profile', authMiddleware, async (req, res) => {
     try {
-        const { email, tel_num } = req.body;
         const userId = req.userId;
-        
-        if (email) {
-            await query(`UPDATE users SET email = $1 WHERE id = $2`, [email, userId]);
+        const updates = [];
+        const values = [];
+
+        if (req.body.email !== undefined) {
+            const email = validateEmail(req.body.email, { required: true });
+            const duplicate = await query(
+                `SELECT id FROM users WHERE lower(email) = $1 AND id <> $2 AND deleted_at IS NULL`,
+                [email, userId]
+            );
+            if (duplicate.rows.length > 0) {
+                return res.status(409).json({ error: 'Этот email уже используется' });
+            }
+            values.push(email);
+            updates.push(`email = $${values.length}`);
         }
-        if (tel_num) {
-            await query(`UPDATE users SET tel_num = $1 WHERE id = $2`, [tel_num, userId]);
+
+        if (req.body.tel_num !== undefined) {
+            const telNum = validatePhone(req.body.tel_num);
+            const digits = telNum ? telNum.replace(/[^0-9]/g, '') : '';
+            if (digits) {
+                const duplicate = await query(
+                    `SELECT id FROM users
+                     WHERE id <> $1 AND deleted_at IS NULL
+                       AND regexp_replace(tel_num, '[^0-9]', '', 'g') = $2`,
+                    [userId, digits]
+                );
+                if (duplicate.rows.length > 0) {
+                    return res.status(409).json({ error: 'Этот телефон уже используется' });
+                }
+            }
+            values.push(telNum || null);
+            updates.push(`tel_num = $${values.length}`);
         }
-        
-        res.json({ success: true });
+
+        if (req.body.birthday !== undefined) {
+            const birthday = validateBirthday(req.body.birthday);
+            values.push(birthday);
+            updates.push(`birthday = $${values.length}`);
+        }
+
+        if (updates.length === 0) {
+            return res.status(400).json({ error: 'Нет данных для обновления' });
+        }
+
+        values.push(userId);
+        await query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${values.length}`, values);
+        req.audit = { action: 'PROFILE_UPDATE', entityType: 'users', entityId: userId, newData: {} };
+
+        res.json({ success: true, message: 'Профиль обновлён' });
     } catch (error) {
-        console.error('Update profile error:', error);
-        res.status(500).json({ error: error.message });
+        if (error.name === 'ValidationError') return handleValidation(error, res);
+        if (error.code === '23505') {
+            return res.status(409).json({ error: 'Этот email или телефон уже используется' });
+        }
+        console.error('Update profile error:', error.message);
+        res.status(500).json({ error: 'Ошибка сохранения профиля' });
     }
 });
 
@@ -331,7 +481,7 @@ router.post('/upload-avatar', authMiddleware, avatarUpload.single('avatar'), asy
         res.json({ success: true, avatarUrl });
     } catch (error) {
         console.error('Upload avatar error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -353,7 +503,7 @@ router.delete('/remove-avatar', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Remove avatar error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -362,11 +512,17 @@ router.get('/sessions', authMiddleware, async (req, res) => {
     try {
         const userId = req.userId;
         const currentToken = req.headers.authorization?.replace('Bearer ', '');
-        
+
+        // Просроченные сессии переводим в историю, чтобы они не висели как активные.
+        const expiredSessions = await closeExpiredSessions(userId);
+        expiredSessions.forEach(session => {
+            req.app.locals.closeUserSockets?.(userId, 1008, 'Сессия истекла', session.token);
+        });
+
         // Получаем ВСЕ сессии пользователя (и активные, и историю)
         const allSessions = await query(
-            `SELECT id, application, device, location, ip_address, user_agent, 
-                    started_at as last_activity, is_active, is_current
+            `SELECT id, application, device, location, ip_address, user_agent,
+                    started_at, last_activity, is_active, is_current
              FROM sessions 
              WHERE user_id = $1 
              ORDER BY started_at DESC`,
@@ -385,10 +541,10 @@ router.get('/sessions', authMiddleware, async (req, res) => {
             }
         }
         
-        // Активные сессии: is_active = true
+        // Активные сессии: is_active = true (просроченные уже закрыты выше)
         const activeSessions = allSessions.rows.filter(s => s.is_active === true);
         
-        // История: is_active = false (завершённые сессии)
+        // История: is_active = false (завершённые и истёкшие сессии)
         const historySessions = allSessions.rows.filter(s => s.is_active === false);
         
         res.json({ 
@@ -398,7 +554,7 @@ router.get('/sessions', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Get sessions error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -419,16 +575,23 @@ router.delete('/sessions/:id', authMiddleware, async (req, res) => {
             return res.status(400).json({ error: 'Нельзя завершить текущую сессию' });
         }
         
-        // Помечаем сессию как неактивную
+        // Помечаем сессию как неактивную и закрываем её WebSocket
+        const targetSession = await query(
+            `SELECT token FROM sessions WHERE id = $1 AND user_id = $2`,
+            [id, userId]
+        );
         await query(
             `UPDATE sessions SET is_active = false, is_current = false WHERE id = $1 AND user_id = $2`,
             [id, userId]
         );
+        if (targetSession.rows[0]?.token) {
+            req.app.locals.closeUserSockets?.(userId, 1008, 'Сессия завершена', targetSession.rows[0].token);
+        }
         
         res.json({ success: true });
     } catch (error) {
         console.error('Terminate session error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -451,17 +614,27 @@ router.post('/sessions/terminate-others', authMiddleware, async (req, res) => {
                          WHERE user_id = $1 AND is_active = true`;
         const params = [userId];
         
+        const tokensResult = await query(
+            `SELECT token FROM sessions
+             WHERE user_id = $1 AND is_active = true AND id != $2`,
+            [userId, currentSessionId || -1]
+        );
         if (currentSessionId) {
             queryText += ` AND id != $2`;
             params.push(currentSessionId);
         }
         
         await query(queryText, params);
+        for (const row of tokensResult.rows) {
+            if (row.token) {
+                req.app.locals.closeUserSockets?.(userId, 1008, 'Сессия завершена', row.token);
+            }
+        }
         
         res.json({ success: true });
     } catch (error) {
         console.error('Terminate others error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Функция для определения устройства
@@ -505,13 +678,19 @@ async function getLocationByIp(ip) {
             return 'Локальная сеть, Локальный хост';
         }
         
-        const response = await fetch(`http://ip-api.com/json/${ip}?lang=ru`);
-        const data = await response.json();
-        
-        if (data.status === 'success') {
-            return `${data.city}, ${data.country}`;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 2000);
+        try {
+            const response = await fetch(`http://ip-api.com/json/${ip}?lang=ru`, { signal: controller.signal });
+            const data = await response.json();
+
+            if (data.status === 'success') {
+                return `${data.city}, ${data.country}`;
+            }
+            return 'Неизвестно';
+        } finally {
+            clearTimeout(timeout);
         }
-        return 'Неизвестно';
     } catch (error) {
         console.error('Geo location error:', error);
         return 'Неизвестно';
@@ -522,7 +701,9 @@ async function getLocationByIp(ip) {
 router.get('/login-history', authMiddleware, async (req, res) => {
     try {
         const userId = req.userId;
-        
+
+        await closeExpiredSessions(userId);
+
         // Используем started_at вместо created_at
         const result = await query(
             `SELECT id, application, device, location, ip_address, started_at as created_at, is_current
@@ -536,7 +717,7 @@ router.get('/login-history', authMiddleware, async (req, res) => {
         res.json({ history: result.rows });
     } catch (error) {
         console.error('Get login history error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 module.exports = router;

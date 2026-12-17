@@ -7,6 +7,8 @@
     <link rel="icon" href="../materials/icons8-администрирование-96.png">
     <link rel="stylesheet" type="text/css" href="../styles/main.css">
     <link rel="stylesheet" type="text/css" href="../styles/admin_base.css">
+    <link rel="stylesheet" type="text/css" href="../styles/templates.css">
+    <link rel="stylesheet" type="text/css" href="../styles/status-badges.css">
     <script src="/scripts/translit.js"></script>
 </head>
 <body>
@@ -78,7 +80,7 @@
                         </div>
                     </a>
                     <div class="dropdown-divider"></div>
-                    <a href="../html/settings.html" class="dropdown-item">
+                    <a href="../html/profile.html#settings" class="dropdown-item">
                         <img src="../materials/icons8-настройки-96.png" alt="settings">
                         <span>Настройки</span>
                     </a>
@@ -97,14 +99,14 @@
         <main class="admin-main">
             <nav class="admin-nav">
                 <button class="nav-btn active" data-section="users" id="nav-btn-users"><img src="../materials/icons8-контакты-96.png" class="ui-icon ui-icon-inline" alt=""> Пользователи</button>
-                <button class="nav-btn" data-section="templates" id="nav-btn-templates"><img src="../materials/icons8-карандаш-96.png" class="ui-icon ui-icon-inline" alt=""> Шаблоны</button>
                 <button class="nav-btn" data-section="system" id="nav-btn-system"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""> Система</button>
                 <button class="nav-btn" data-section="reports" id="nav-btn-reports"><img src="../materials/icons8-статистика-96.png" class="ui-icon ui-icon-inline" alt=""> Отчёты</button>
                 <button class="nav-btn" data-section="structure" id="nav-btn-structure"> Структура</button>
                 <button class="nav-btn" data-section="roles" id="nav-btn-roles"> Роли</button>
                 <button class="nav-btn" data-section="notifications" id="nav-btn-notifications"><img src="../materials/icons8-уведомление-100.png" class="ui-icon ui-icon-inline" alt=""> Уведомления</button>
                 <button class="nav-btn" data-section="moderation" id="nav-btn-moderation"><img src="../materials/icons8-предупреждение-96.png" class="ui-icon ui-icon-inline" alt=""> Модерация</button>
-                <a class="nav-btn" href="../html/docflow.html" id="nav-btn-documents" style="display: none; text-decoration:none;"><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-inline" alt=""> Документооборот</a>
+                <button class="nav-btn" data-section="bug-reports" id="nav-btn-bugreports"><img src="../materials/icons8-ошибка-96.png" class="ui-icon ui-icon-inline" alt=""> Репорты</button>
+                <button class="nav-btn" data-section="templates" id="nav-btn-templates"><img src="../materials/icons8-шаблон-64.png" class="ui-icon ui-icon-inline" alt=""> Шаблоны</button>
             </nav>
             <div class="admin-content">
                 <section id="users-section" class="admin-section active">
@@ -188,32 +190,6 @@
                         </div>
                     </div>
                 </div>
-<section id="templates-section" class="admin-section">
-                    <div class="section-header">
-                        <h2>Управление шаблонами документов</h2>
-                        <button class="buttonbase" id="addTemplateBtn">+ Создать шаблон</button>
-                    </div>
-
-                    <div class="templates-grid">
-                        <div class="template-card admin">
-                            <div class="template-header">
-                                <h3>Договор оказания услуг</h3>
-                                <span class="template-version">v2.1</span>
-                            </div>
-                            <p class="template-desc">Стандартный шаблон договора с контрагентами</p>
-                            <div class="template-meta">
-                                <span>Используется: 45 раз</span>
-                                <span>Обновлён: 15.01.2024</span>
-                            </div>
-                            <div class="template-actions">
-                                <button class="buttonbase" onclick="openModal('templateEditorModal')"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""> Редактировать</button>
-                                <button class="buttonbase">Дублировать</button>
-                                <button class="buttonbase"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""> Удалить</button>
-                            </div>
-                        </div>
-                        <!-- другие шаблоны -->
-                    </div>
-                </section>
                 <section id="system-section" class="admin-section">
                     <div class="section-header">
                         <h2><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""> Системные настройки</h2>
@@ -323,6 +299,212 @@
                         <div style="text-align: center; padding: 40px;">Загрузка...</div>
                     </div>
                 </section>
+
+                <!-- Секция репортов тестировщиков и системного журнала -->
+                <section id="bug-reports-section" class="admin-section">
+                    <div class="section-header">
+                        <div>
+                            <h2><img src="../materials/icons8-ошибка-96.png" class="ui-icon ui-icon-inline" alt=""> Репорты тестировщиков</h2>
+                            <p class="section-subtitle">Ошибки, найденные при тестировании, и автоматический системный журнал.</p>
+                        </div>
+                        <div class="bug-reports-actions">
+                            <button class="buttonbase" id="bugReportsRefreshBtn" type="button"><img src="../materials/icons8-обновить-96.png" class="ui-icon ui-icon-sm" alt=""> Обновить</button>
+                            <button class="buttonbase" id="bugReportsExportBtn" type="button"><img src="../materials/icons8-скачать-96.png" class="ui-icon ui-icon-sm" alt=""> Выгрузить</button>
+                        </div>
+                    </div>
+
+                    <div class="bug-reports-tabs" role="tablist" aria-label="Репорты и журнал">
+                        <button class="buttonbase active" type="button" data-bug-tab="reports" role="tab" aria-selected="true">Репорты тестировщиков</button>
+                        <button class="buttonbase" type="button" data-bug-tab="logs" role="tab" aria-selected="false">Системный журнал</button>
+                    </div>
+
+                    <div id="bugReportsPanel">
+                        <div class="bug-reports-summary" id="bugReportsSummary">
+                            <span class="badge">Всего: <strong id="bugReportsTotal">0</strong></span>
+                            <span class="badge">Новых: <strong id="bugReportsNew">0</strong></span>
+                            <span class="badge">В работе: <strong id="bugReportsInProgress">0</strong></span>
+                        </div>
+
+                        <div class="bug-reports-toolbar">
+                            <label>Статус
+                                <select class="form-input" id="bugReportFilterStatus">
+                                    <option value="">Все</option>
+                                    <option value="new">Новый</option>
+                                    <option value="in_progress">В работе</option>
+                                    <option value="fixed">Исправлен</option>
+                                    <option value="rejected">Отклонён</option>
+                                </select>
+                            </label>
+                            <label>Важность
+                                <select class="form-input" id="bugReportFilterSeverity">
+                                    <option value="">Все</option>
+                                    <option value="low">Низкая</option>
+                                    <option value="medium">Средняя</option>
+                                    <option value="high">Высокая</option>
+                                    <option value="critical">Критическая</option>
+                                </select>
+                            </label>
+                            <label>С даты
+                                <input class="form-input" type="date" id="bugReportFilterFrom">
+                            </label>
+                            <label>По дату
+                                <input class="form-input" type="date" id="bugReportFilterTo">
+                            </label>
+                            <label class="bug-reports-search">Поиск
+                                <input class="form-input" type="search" id="bugReportFilterSearch" placeholder="Заголовок, описание, автор…">
+                            </label>
+                            <button class="buttonbase" id="bugReportFilterApply" type="button">Найти</button>
+                            <button class="buttonbase" id="bugReportFilterReset" type="button">Сбросить</button>
+                        </div>
+
+                        <div class="admin-table-container">
+                            <table class="admin-table">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Создан</th>
+                                        <th>Автор</th>
+                                        <th>Заголовок</th>
+                                        <th>Важность</th>
+                                        <th>Статус</th>
+                                        <th>Период бага</th>
+                                        <th>Действия</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="bugReportsBody">
+                                    <tr><td colspan="8" class="loading-row">Загрузка...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="pagination-container" style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;gap:12px;flex-wrap:wrap;">
+                            <div class="pagination-info" id="bugReportsPageInfo">Показано 0 из 0</div>
+                            <div class="pagination-buttons" id="bugReportsPagination"></div>
+                        </div>
+                    </div>
+
+                    <div id="systemLogsPanel" style="display:none;">
+                        <div class="bug-reports-summary" id="systemLogsSummary"></div>
+
+                        <div class="bug-reports-toolbar">
+                            <label>Уровень
+                                <select class="form-input" id="systemLogFilterLevel">
+                                    <option value="">Все</option>
+                                    <option value="error">Ошибка</option>
+                                    <option value="warn">Предупреждение</option>
+                                    <option value="info">Информация</option>
+                                    <option value="debug">Отладка</option>
+                                </select>
+                            </label>
+                            <label>Источник
+                                <select class="form-input" id="systemLogFilterSource">
+                                    <option value="">Все</option>
+                                    <option value="server">Сервер</option>
+                                    <option value="api">API</option>
+                                    <option value="client">Клиент</option>
+                                    <option value="security">Безопасность</option>
+                                    <option value="system">Система</option>
+                                </select>
+                            </label>
+                            <label>С даты
+                                <input class="form-input" type="date" id="systemLogFilterFrom">
+                            </label>
+                            <label>По дату
+                                <input class="form-input" type="date" id="systemLogFilterTo">
+                            </label>
+                            <label class="bug-reports-search">Поиск
+                                <input class="form-input" type="search" id="systemLogFilterSearch" placeholder="Событие, путь, сообщение, автор…">
+                            </label>
+                            <button class="buttonbase" id="systemLogFilterApply" type="button">Найти</button>
+                            <button class="buttonbase" id="systemLogFilterReset" type="button">Сбросить</button>
+                            <button class="buttonbase" id="systemLogsExportBtn" type="button"><img src="../materials/icons8-скачать-96.png" class="ui-icon ui-icon-sm" alt=""> Выгрузить</button>
+                        </div>
+
+                        <div class="admin-table-container">
+                            <table class="admin-table">
+                                <thead>
+                                    <tr>
+                                        <th>Время</th>
+                                        <th>Уровень</th>
+                                        <th>Источник</th>
+                                        <th>Событие</th>
+                                        <th>Пользователь</th>
+                                        <th>Запрос</th>
+                                        <th>Код</th>
+                                        <th>Действия</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="systemLogsBody">
+                                    <tr><td colspan="8" class="loading-row">Загрузка...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="pagination-container" style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;gap:12px;flex-wrap:wrap;">
+                            <div class="pagination-info" id="systemLogsPageInfo">Показано 0 из 0</div>
+                            <div class="pagination-buttons" id="systemLogsPagination"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Модалка деталей репорта -->
+                <div id="bugReportDetailModal" class="admin-modal">
+                    <div class="modal-content modal-lg">
+                        <div class="modal-header">
+                            <h2 id="bugReportDetailTitle">Репорт</h2>
+                            <button class="modal-close" type="button" onclick="closeModal('bugReportDetailModal')"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть"></button>
+                        </div>
+                        <div class="modal-body" style="max-height:72vh;overflow:auto;">
+                            <div id="bugReportDetailBody"><div class="bug-report-empty">Загрузка...</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Модалка записи системного журнала -->
+                <div id="systemLogDetailModal" class="admin-modal">
+                    <div class="modal-content modal-lg">
+                        <div class="modal-header">
+                            <h2 id="systemLogDetailTitle">Запись журнала</h2>
+                            <button class="modal-close" type="button" onclick="closeModal('systemLogDetailModal')"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть"></button>
+                        </div>
+                        <div class="modal-body" style="max-height:72vh;overflow:auto;">
+                            <div id="systemLogDetailBody"><div class="bug-report-empty">Загрузка...</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <section id="templates-section" class="admin-section" data-template-kinds="task,document,workflow" data-template-default-scope="shared">
+                    <div class="section-header">
+                        <div>
+                            <h2><img src="../materials/icons8-шаблон-64.png" class="ui-icon ui-icon-inline" alt=""> Общие шаблоны</h2>
+                            <p class="section-subtitle">Общие шаблоны задач, документов и процессов, доступные в отделе или всей компании.</p>
+                        </div>
+                        <div class="template-manager-actions">
+                            <div class="search-box">
+                                <input type="text" id="adminTemplatesSearch" class="search-input" placeholder="Поиск по названию..." aria-label="Поиск шаблонов по названию">
+                            </div>
+                            <button class="buttonbase" id="adminCreateTemplateBtn" type="button">+ Создать шаблон</button>
+                        </div>
+                    </div>
+
+                    <div class="template-scope-tabs" role="tablist" aria-label="Видимость шаблонов">
+                        <button type="button" class="template-scope-tab" data-scope="shared" role="tab" aria-selected="true">Общие</button>
+                        <button type="button" class="template-scope-tab" data-scope="department" role="tab" aria-selected="false">Отдела</button>
+                        <button type="button" class="template-scope-tab" data-scope="company" role="tab" aria-selected="false">Для всех</button>
+                        <button type="button" class="template-scope-tab" data-scope="restricted" role="tab" aria-selected="false">Ограниченные</button>
+                        <button type="button" class="template-scope-tab" data-scope="all" role="tab" aria-selected="false">Все доступные</button>
+                    </div>
+
+                    <div class="template-type-filter">
+                        <button type="button" class="filter-btn active" data-type="all">Все</button>
+                        <button type="button" class="filter-btn" data-type="task">Задачи</button>
+                        <button type="button" class="filter-btn" data-type="document">Документы</button>
+                        <button type="button" class="filter-btn" data-type="workflow">Процессы</button>
+                    </div>
+
+                    <div class="templates-grid-container" id="adminTemplatesGrid">
+                        <div class="loading-templates">Загрузка шаблонов...</div>
+                    </div>
+                </section>
+
                 <!-- Секция уведомлений -->
                 <section id="notifications-section" class="admin-section">
                     <div class="section-header">
@@ -799,236 +981,6 @@
             </div>
         </div>
     </div>
-    <div id="templateEditorModal" class="admin-modal">
-        <div class="modal-content template-editor-modal modal-lg">
-            <div class="modal-header">
-                <h2><img src="../materials/icons8-карандаш-96.png" class="ui-icon ui-icon-inline" alt=""> Редактор шаблона документа</h2>
-                <button class="modal-close" onclick="closeModal('templateEditorModal')"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть"></button>
-            </div>
-            
-            <div class="modal-body">
-                <!-- Основная информация о шаблоне -->
-                <div class="template-meta-section">
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label>Название шаблона *</label>
-                            <input type="text" id="templateName" placeholder="Например: Договор оказания услуг" value="">
-                        </div>
-                        <div class="form-group">
-                            <label>Категория</label>
-                            <select id="templateCategory">
-                                <option value="contract">Договоры</option>
-                                <option value="report">Отчёты</option>
-                                <option value="memo">Служебные записки</option>
-                                <option value="order">Приказы</option>
-                                <option value="hr">Кадровые документы</option>
-                                <option value="finance">Финансовые документы</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label>Описание шаблона</label>
-                        <textarea id="templateDescription" placeholder="Краткое описание назначения шаблона..." rows="2"></textarea>
-                    </div>
-                </div>
-
-                <!-- Конструктор полей -->
-                <div class="template-builder-section">
-                    <div class="builder-header">
-                        <h3>Конструктор полей</h3>
-                        <div class="builder-actions">
-                            <button class="buttonbase" id="previewTemplateBtn"><img src="../materials/icons8-обработать-96.png" class="ui-icon ui-icon-inline" alt=""> Предпросмотр</button>
-                            <button class="buttonbase" id="saveTemplateBtn">Сохранить шаблон</button>
-                        </div>
-                    </div>
-
-                    <div class="builder-layout">
-                        <!-- Панель доступных полей -->
-                        <div class="fields-panel">
-                            <h4>Доступные поля</h4>
-                            <div class="fields-library">
-                                <div class="field-type" data-type="text" draggable="true">
-                                    <span class="field-icon"></span>
-                                    <span class="field-name">Текстовое поле</span>
-                                    <span class="field-desc">Однострочный текст</span>
-                                </div>
-                                <div class="field-type" data-type="textarea" draggable="true">
-                                    <span class="field-icon"><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-lg" alt=""></span>
-                                    <span class="field-name">Текстовая область</span>
-                                    <span class="field-desc">Многострочный текст</span>
-                                </div>
-                                <div class="field-type" data-type="number" draggable="true">
-                                    <span class="field-icon"></span>
-                                    <span class="field-name">Число</span>
-                                    <span class="field-desc">Числовое значение</span>
-                                </div>
-                                <div class="field-type" data-type="date" draggable="true">
-                                    <span class="field-icon"></span>
-                                    <span class="field-name">Дата</span>
-                                    <span class="field-desc">Выбор даты</span>
-                                </div>
-                                <div class="field-type" data-type="select" draggable="true">
-                                    <span class="field-icon"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-lg" alt=""></span>
-                                    <span class="field-name">Выпадающий список</span>
-                                    <span class="field-desc">Выбор из вариантов</span>
-                                </div>
-                                <div class="field-type" data-type="radio" draggable="true">
-                                    <span class="field-icon">⭕</span>
-                                    <span class="field-name">Радио-кнопки</span>
-                                    <span class="field-desc">Один из вариантов</span>
-                                </div>
-                                <div class="field-type" data-type="checkbox" draggable="true">
-                                    <span class="field-icon"></span>
-                                    <span class="field-name">Чекбокс</span>
-                                    <span class="field-desc">Да/Нет</span>
-                                </div>
-                                <div class="field-type" data-type="file" draggable="true">
-                                    <span class="field-icon"><img src="../materials/icons8-скрепка-80.png" class="ui-icon ui-icon-sm" alt=""></span>
-                                    <span class="field-name">Файл</span>
-                                    <span class="field-desc">Загрузка файла</span>
-                                </div>
-                                <div class="field-type" data-type="signature" draggable="true">
-                                    <span class="field-icon"></span>
-                                    <span class="field-name">Подпись</span>
-                                    <span class="field-desc">Электронная подпись</span>
-                                </div>
-                                <div class="field-type" data-type="user" draggable="true">
-                                    <span class="field-icon"></span>
-                                    <span class="field-name">Пользователь</span>
-                                    <span class="field-desc">Выбор сотрудника</span>
-                                </div>
-                                <div class="field-type" data-type="department" draggable="true">
-                                    <span class="field-icon"></span>
-                                    <span class="field-name">Подразделение</span>
-                                    <span class="field-desc">Выбор отдела</span>
-                                </div>
-                                <div class="field-type" data-type="calculated" draggable="true">
-                                    <span class="field-icon"></span>
-                                    <span class="field-name">Вычисляемое поле</span>
-                                    <span class="field-desc">Расчёт на основе других полей</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Область конструктора -->
-                        <div class="builder-area">
-                            <div class="builder-toolbar">
-                                <button class="buttonbase" id="addSectionBtn">+ Добавить раздел</button>
-                                <button class="buttonbase" id="clearTemplateBtn"> Очистить</button>
-                                <div class="layout-options">
-                                    <button class="btn-icon" title="Одна колонка" aria-label="Одна колонка">1</button>
-                                    <button class="btn-icon" title="Две колонки" data-columns="2" aria-label="Две колонки">2</button>
-                                    <button class="btn-icon" title="Три колонки" data-columns="3" aria-label="Три колонки">3</button>
-                                </div>
-                            </div>
-
-                            <div class="template-preview" id="templatePreview">
-                                <!-- Сюда будут добавляться поля -->
-                                <div class="empty-template">
-                                    <div class="empty-icon"><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-lg" alt=""></div>
-                                    <h4>Шаблон пуст</h4>
-                                    <p>Перетащите поля из левой панели или добавьте раздел</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Панель свойств поля -->
-                        <div class="properties-panel" id="propertiesPanel">
-                            <div class="properties-header">
-                                <h4>Свойства поля</h4>
-                                <span class="properties-hint">Выберите поле для редактирования</span>
-                            </div>
-                            <div class="properties-content">
-                                <div class="no-selection">
-                                    <p>Выберите поле в конструкторе для настройки его свойств</p>
-                                </div>
-                                <!-- Содержимое будет подгружаться динамически -->
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Настройки шаблона -->
-                <div class="template-settings-section">
-                    <h3><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""> Настройки шаблона</h3>
-                    
-                    <div class="settings-grid">
-                        <div class="setting-group">
-                            <h4>Права доступа</h4>
-                            <div class="setting-item">
-                                <label>Кто может создавать документы по этому шаблону</label>
-                                <select id="templateAccess">
-                                    <option value="all">Все пользователи</option>
-                                    <option value="department">Только отдел</option>
-                                    <option value="role">По ролям</option>
-                                    <option value="specific">Конкретные пользователи</option>
-                                </select>
-                            </div>
-                            <div class="setting-item" id="accessSettings" style="display: none;">
-                                <!-- Динамические настройки доступа -->
-                            </div>
-                        </div>
-
-                        <div class="setting-group">
-                            <h4>Автоматизация</h4>
-                            <div class="setting-item">
-                                <label>
-                                    <input type="checkbox" id="autoNumbering"> Автоматическая нумерация документов
-                                </label>
-                            </div>
-                            <div class="setting-item">
-                                <label>
-                                    <input type="checkbox" id="autoWorkflow"> Автоматически запускать процесс согласования
-                                </label>
-                            </div>
-                            <div class="setting-item">
-                                <label>Шаблон маршрута согласования</label>
-                                <select id="workflowTemplate">
-                                    <option value="">Не назначен</option>
-                                    <option value="standard">Стандартный маршрут</option>
-                                    <option value="finance">Финансовый документ</option>
-                                    <option value="legal">Юридический документ</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="setting-group">
-                            <h4>Уведомления</h4>
-                            <div class="setting-item">
-                                <label>
-                                    <input type="checkbox" id="notifyCreator"> Уведомлять создателя при изменении статуса
-                                </label>
-                            </div>
-                            <div class="setting-item">
-                                <label>
-                                    <input type="checkbox" id="notifyParticipants"> Уведомлять всех участников процесса
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="modal-footer">
-                <button class="buttonbase" onclick="closeModal('templateEditorModal')"><img src="../materials/icons8-cancel-96.png" class="ui-icon ui-icon-inline" alt=""> Отмена</button>
-                <button class="buttonbase" id="testTemplateBtn">Тестировать шаблон</button>
-                <button class="buttonbase" id="publishTemplateBtn">Опубликовать</button>
-            </div>
-        </div>
-    </div>
-    <div id="templatePreviewModal" class="admin-modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2> Предпросмотр шаблона</h2>
-                <button class="modal-close" onclick="closeModal('templatePreviewModal')"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть"></button>
-            </div>
-            <div class="modal-body">
-                <div id="livePreview">
-                    <!-- Динамический предпросмотр -->
-                </div>
-            </div>
-        </div>
-    </div>
     <div id="roleEditorModal" class="admin-modal">
         <div class="modal-content role-editor-modal modal-lg">
             <div class="modal-header">
@@ -1097,6 +1049,14 @@
                                     <div class="permission-item"><label>Отчёты: просмотр</label><select class="permission-select" name="stats_view" data-resource="stats" data-action="view"><option value="none">Нет</option><option value="all">Да</option></select></div>
                                     <div class="permission-item"><label>Модерация: просмотр жалоб</label><select class="permission-select" name="moderation_view" data-resource="moderation" data-action="view"><option value="none">Нет</option><option value="all">Да</option></select></div>
                                     <div class="permission-item"><label>Модерация: управление</label><select class="permission-select" name="moderation_manage" data-resource="moderation" data-action="manage"><option value="none">Нет</option><option value="all">Да</option></select></div>
+                                </div>
+                            </div>
+                            <div class="permission-category">
+                                <div class="category-header"><h4>Шаблоны</h4></div>
+                                <div class="permission-items">
+                                    <div class="permission-item"><label>Шаблоны: создавать для отдела</label><select class="permission-select" name="templates_create_department" data-resource="templates" data-action="create_department"><option value="none">Нет</option><option value="all">Да</option></select></div>
+                                    <div class="permission-item"><label>Шаблоны документов: создавать общие</label><select class="permission-select" name="templates_create_all_documents" data-resource="templates" data-action="create_all_documents"><option value="none">Нет</option><option value="all">Да</option></select></div>
+                                    <div class="permission-item"><label>Шаблоны задач: создавать общие</label><select class="permission-select" name="templates_create_all_tasks" data-resource="templates" data-action="create_all_tasks"><option value="none">Нет</option><option value="all">Да</option></select></div>
                                 </div>
                             </div>
                         </div>
@@ -1365,6 +1325,49 @@
         </div>
     </div>
     <!-- ===================================================== -->
+    <!-- МОДАЛКА: ВЫБОР ТИПА НОВОГО ШАБЛОНА -->
+    <!-- ===================================================== -->
+    <div id="adminTemplateTypeModal" class="admin-modal">
+        <div class="modal-content type-selector-modal">
+            <div class="modal-header type-selector-header">
+                <div class="type-selector-heading">
+                    <h2><img src="../materials/icons8-шаблон-64.png" class="ui-icon ui-icon-inline" alt=""> Новый шаблон</h2>
+                    <p class="modal-subtitle">Выберите, какой общий шаблон нужно создать</p>
+                </div>
+                <button class="sec-btn-close" onclick="closeModal('adminTemplateTypeModal')"><img src="../materials/icons8-закрыть-96.png" alt="Закрыть"></button>
+            </div>
+            <div class="modal-body type-selector-body">
+                <div class="type-selector-list">
+                    <button class="type-list-elem type-selector-card" type="button" id="adminCreateTaskTemplateOption">
+                        <div class="type-selector-card-icon"><img src="../materials/icons8-задачи-96.png" alt=""></div>
+                        <div class="type-selector-card-body">
+                            <h4>Шаблон задачи</h4>
+                            <p class="type-desc">Поля, приоритет и срок по умолчанию для новых задач</p>
+                        </div>
+                        <span class="type-selector-card-action">Создать</span>
+                    </button>
+                    <button class="type-list-elem type-selector-card" type="button" id="adminCreateDocumentTemplateOption">
+                        <div class="type-selector-card-icon"><img src="../materials/icons8-документ-96.png" alt=""></div>
+                        <div class="type-selector-card-body">
+                            <h4>Шаблон документа</h4>
+                            <p class="type-desc">Макет документа, поля и маршрут по умолчанию</p>
+                        </div>
+                        <span class="type-selector-card-action">Создать</span>
+                    </button>
+                    <button class="type-list-elem type-selector-card" type="button" id="adminCreateWorkflowTemplateOption">
+                        <div class="type-selector-card-icon"><img src="../materials/icons8-процесс-96.png" alt=""></div>
+                        <div class="type-selector-card-body">
+                            <h4>Шаблон процесса</h4>
+                            <p class="type-desc">Этапы согласования, подписания и рассмотрения</p>
+                        </div>
+                        <span class="type-selector-card-action">Создать</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================== -->
     <!-- МОДАЛКА: ТИП ДОКУМЕНТА -->
     <!-- ===================================================== -->
 
@@ -1377,8 +1380,12 @@
     <!-- ===================================================== -->
     <!-- Модалка выбора пользователей (общая) -->
     <script src="../scripts/main.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="../scripts/vendor/chart.umd.min.js"></script>
+    <script src="../scripts/validation.js"></script>
     <script src="../scripts/admin-documents.js"></script>
+    <script src="../scripts/templates-collection.js"></script>
+    <script src="../scripts/admin-templates.js"></script>
+    <script src="../scripts/admin-reports.js"></script>
     <script src="../scripts/admin.js"></script>
 </body>
 </html>

@@ -73,7 +73,7 @@ class User {
         return jwt.sign(
             { id: user.id, username: user.username, email: user.email, roleId: user.role_id },
             process.env.JWT_SECRET,
-            { expiresIn: process.env.JWT_EXPIRE }
+            { expiresIn: process.env.JWT_EXPIRE || '30d' }
         );
     }
 

@@ -4,12 +4,83 @@ const { authMiddleware } = require('../middleware/auth');
 const { query } = require('../config/database');
 
 // =====================================================
+// РЕГИСТРАЦИЯ МОБИЛЬНОГО УСТРОЙСТВА ДЛЯ PUSH
+// =====================================================
+router.post('/device-tokens', authMiddleware, async (req, res) => {
+    try {
+        const { token, platform = 'android', appVersion = null } = req.body || {};
+        const cleanToken = String(token || '').trim();
+        const cleanPlatform = ['android', 'ios', 'web'].includes(platform) ? platform : 'android';
+
+        if (cleanToken.length < 20 || cleanToken.length > 4096) {
+            return res.status(400).json({ error: 'Некорректный токен устройства' });
+        }
+
+        await query(
+            `INSERT INTO device_tokens (user_id, platform, token, app_version, is_active, updated_at)
+             VALUES ($1, $2, $3, $4, true, CURRENT_TIMESTAMP)
+             ON CONFLICT (user_id, token)
+             DO UPDATE SET platform = EXCLUDED.platform,
+                           app_version = EXCLUDED.app_version,
+                           is_active = true,
+                           updated_at = CURRENT_TIMESTAMP`,
+            [req.userId, cleanPlatform, cleanToken, appVersion ? String(appVersion).slice(0, 50) : null]
+        );
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Register device token error:', error.message);
+        res.status(500).json({ error: 'Не удалось зарегистрировать устройство' });
+    }
+});
+
+// Список устройств пользователя. Полный токен никогда не возвращается.
+router.get('/device-tokens', authMiddleware, async (req, res) => {
+    try {
+        const result = await query(
+            `SELECT id, platform, token, app_version, is_active, updated_at
+             FROM device_tokens WHERE user_id = $1 ORDER BY updated_at DESC`,
+            [req.userId]
+        );
+        res.json({
+            devices: result.rows.map(row => ({
+                id: row.id,
+                platform: row.platform,
+                tokenMasked: `${String(row.token).slice(0, 8)}…${String(row.token).slice(-4)}`,
+                appVersion: row.app_version,
+                isActive: row.is_active,
+                updatedAt: row.updated_at
+            }))
+        });
+    } catch (error) {
+        console.error('List device tokens error:', error.message);
+        res.status(500).json({ error: 'Не удалось получить список устройств' });
+    }
+});
+
+router.delete('/device-tokens/:token', authMiddleware, async (req, res) => {
+    try {
+        await query(
+            `UPDATE device_tokens SET is_active = false, updated_at = CURRENT_TIMESTAMP
+             WHERE user_id = $1 AND token = $2`,
+            [req.userId, req.params.token]
+        );
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Remove device token error:', error.message);
+        res.status(500).json({ error: 'Не удалось отключить устройство' });
+    }
+});
+
+// =====================================================
 // ПОЛУЧЕНИЕ УВЕДОМЛЕНИЙ
 // =====================================================
 router.get('/', authMiddleware, async (req, res) => {
     try {
         const userId = req.userId;
-        const { category, unreadOnly, limit = 50, offset = 0 } = req.query;
+        const { category, unreadOnly } = req.query;
+        const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
+        const offset = Math.min(Math.max(parseInt(req.query.offset, 10) || 0, 0), 1000000);
         
         let sql = `
             SELECT n.*, 
@@ -49,7 +120,7 @@ router.get('/', authMiddleware, async (req, res) => {
         res.json({ notifications });
     } catch (error) {
         console.error('Get notifications error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -70,7 +141,7 @@ router.put('/:id/read', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Mark read error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -90,7 +161,7 @@ router.put('/read-all', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Mark all read error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -110,7 +181,7 @@ router.delete('/:id', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Delete notification error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -131,7 +202,7 @@ router.get('/unread/count', authMiddleware, async (req, res) => {
         res.json({ unreadCount: parseInt(result.rows[0].count) });
     } catch (error) {
         console.error('Get unread count error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 

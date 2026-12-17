@@ -80,13 +80,13 @@
                 <!-- ЭКРАН 1: АВТОРИЗАЦИЯ -->
                 <div class="auth-screen active" id="screen-login">
                     <div class="inputelem_container">
-                        <label>Логин / Email</label>
-                        <input class="inputelem" type="text" id="loginInput" placeholder="Введите логин или email">
+                        <label>Логин / Email / Телефон</label>
+                        <input class="inputelem" type="text" id="loginInput" placeholder="Введите логин, email или телефон" autocomplete="username">
                     </div>
                     
                     <div class="inputelem_container">
                         <label>Пароль</label>
-                        <input class="inputelem" type="password" id="passwordInput" placeholder="Введите пароль">
+                        <input class="inputelem" type="password" id="passwordInput" placeholder="Введите пароль" autocomplete="current-password">
                     </div>
                     
                     <button class="buttonbase log_page_button" id="loginBtn">Войти в систему</button>
@@ -152,6 +152,9 @@
                 errorDiv.style.display = 'block';
             } else if (errorType === 'unauthorized') {
                 errorDiv.textContent = '⏰ Сессия истекла. Пожалуйста, войдите заново.';
+                errorDiv.style.display = 'block';
+            } else if (errorType === 'idle') {
+                errorDiv.textContent = '⏰ Вы вышли из системы: более часа без активности.';
                 errorDiv.style.display = 'block';
             }
         });

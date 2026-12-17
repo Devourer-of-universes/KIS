@@ -3,6 +3,173 @@
 // Все диалоги — модальные окна в стиле интерфейса.
 let uiDialogQueue = Promise.resolve();
 
+// ========== УНИВЕРСАЛЬНАЯ МОДАЛКА ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ ==========
+(function () {
+    const DEFAULT_AVATAR = '/materials/avatar_for_profile.png';
+
+    function esc(value) {
+        return String(value ?? '').replace(/[&<>"']/g, ch => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+    }
+
+    function fullName(u) {
+        return [u.surname, u.name, u.patronymic].filter(Boolean).join(' ').trim() || u.username || 'Пользователь';
+    }
+
+    function initials(u) {
+        const a = (u.surname || u.name || u.username || '?').trim().charAt(0);
+        const b = (u.name && u.surname ? u.name : '').trim().charAt(0);
+        return (a + b).toUpperCase() || '?';
+    }
+
+    function fmtDate(v) {
+        if (!v) return '';
+        const d = new Date(v);
+        if (Number.isNaN(d.getTime())) return '';
+        return d.toLocaleDateString('ru-RU');
+    }
+
+    function statusInfo(status) {
+        const map = {
+            active: { label: 'В сети', cls: 'is-active' },
+            away: { label: 'Отошёл', cls: 'is-away' },
+            offline: { label: 'Не в сети', cls: 'is-offline' },
+            inactive: { label: 'Неактивен', cls: 'is-offline' },
+            blocked: { label: 'Заблокирован', cls: 'is-blocked' }
+        };
+        return map[status] || { label: 'Не в сети', cls: 'is-offline' };
+    }
+
+    function closeUserProfileModal() {
+        const modal = document.getElementById('userProfileModal');
+        if (!modal) return;
+        modal.classList.remove('active');
+        setTimeout(() => { if (!modal.classList.contains('active')) modal.remove(); }, 180);
+    }
+
+    function renderRow(label, value) {
+        if (!value) return '';
+        return `<div class="user-profile-row"><span class="user-profile-label">${esc(label)}</span><span class="user-profile-value">${esc(value)}</span></div>`;
+    }
+
+    function renderModal(user) {
+        document.getElementById('userProfileModal')?.remove();
+        const avatar = user.avatar_uri ? String(user.avatar_uri) : '';
+        const st = statusInfo(user.status);
+        const name = fullName(user);
+        const roleMap = { admin: 'Администратор', user: 'Пользователь' };
+        const role = roleMap[String(user.role_name || '').toLowerCase()] || (user.is_super_admin ? 'Системный администратор' : (user.role_name || ''));
+        const dept = [user.department_name, user.department1_name].filter(Boolean).join(' / ');
+        const avatarHtml = avatar
+            ? `<img src="${esc(avatar)}" alt="" class="user-profile-avatar-img" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="user-profile-avatar-fallback" style="display:none">${esc(initials(user))}</div>`
+            : `<div class="user-profile-avatar-fallback">${esc(initials(user))}</div>`;
+
+        const modal = document.createElement('div');
+        modal.className = 'modal-overlay active';
+        modal.id = 'userProfileModal';
+        modal.style.zIndex = '4600';
+        modal.innerHTML = `
+            <div class="modal-content user-profile-modal-card" role="dialog" aria-modal="true" aria-label="Профиль пользователя">
+                <div class="modal-header">
+                    <h3>Профиль пользователя</h3>
+                    <button type="button" class="modal-close" data-user-profile-close aria-label="Закрыть">&times;</button>
+                </div>
+                <div class="modal-body user-profile-modal-body">
+                    <div class="user-profile-hero">
+                        <div class="user-profile-avatar-wrap">
+                            ${avatarHtml}
+                            <span class="user-profile-status ${st.cls}" title="${esc(st.label)}"></span>
+                        </div>
+                        <div class="user-profile-hero-main">
+                            <div class="user-profile-name">${esc(name)}</div>
+                            <div class="user-profile-meta-line">
+                                ${role ? `<span class="user-profile-chip">${esc(role)}</span>` : ''}
+                                <span class="user-profile-status-text ${st.cls}">${esc(st.label)}</span>
+                            </div>
+                            ${user.post_name ? `<div class="user-profile-sub">${esc(user.post_name)}</div>` : ''}
+                        </div>
+                    </div>
+                    <div class="user-profile-grid">
+                        ${renderRow('Логин', user.username ? '@' + user.username : '')}
+                        ${renderRow('Отдел', dept)}
+                        ${renderRow('Email', user.email)}
+                        ${renderRow('Телефон', user.tel_num)}
+                        ${renderRow('Руководитель', user.manager_name)}
+                        ${renderRow('Дата рождения', fmtDate(user.birthday))}
+                        ${renderRow('В компании с', fmtDate(user.start_date))}
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="buttonbase" data-user-profile-close>Закрыть</button>
+                </div>
+            </div>`;
+
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal || e.target.closest('[data-user-profile-close]')) closeUserProfileModal();
+        });
+        document.addEventListener('keydown', function onKey(e) {
+            if (!document.getElementById('userProfileModal')) { document.removeEventListener('keydown', onKey); return; }
+            if (e.key === 'Escape') closeUserProfileModal();
+        });
+        document.body.appendChild(modal);
+    }
+
+    async function openUserProfileModal(userId) {
+        const id = Number(userId);
+        if (!Number.isFinite(id) || id <= 0) return;
+        const token = localStorage.getItem('token');
+        if (!token) return;
+        try {
+            const resp = await fetch(`/api/users/${id}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (resp.status === 401) {
+                localStorage.removeItem('token');
+                window.location.replace('/html/auth.html');
+                return;
+            }
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.user) {
+                if (typeof showToast === 'function') showToast(data.error || 'Не удалось открыть профиль', 'error');
+                return;
+            }
+            renderModal(data.user);
+        } catch (err) {
+            console.error('openUserProfileModal error:', err);
+            if (typeof showToast === 'function') showToast('Ошибка загрузки профиля', 'error');
+        }
+    }
+
+    window.openUserProfileModal = openUserProfileModal;
+    window.closeUserProfileModal = closeUserProfileModal;
+
+    // Делегирование: любой элемент с data-profile-user-id открывает профиль
+    function getProfileTrigger(target) {
+        const el = target.closest('[data-profile-user-id]');
+        if (!el) return null;
+        if (target.closest('input,select,textarea')) return null;
+        const actionable = target.closest('button,a,[role="button"]');
+        if (actionable && actionable !== el && !el.contains(actionable) && !actionable.hasAttribute('data-profile-user-id')) return null;
+        const id = Number(el.getAttribute('data-profile-user-id'));
+        return Number.isFinite(id) && id > 0 ? { el, id } : null;
+    }
+    document.addEventListener('click', (e) => {
+        const hit = getProfileTrigger(e.target);
+        if (!hit) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openUserProfileModal(hit.id);
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const hit = getProfileTrigger(e.target);
+        if (!hit) return;
+        e.preventDefault();
+        openUserProfileModal(hit.id);
+    });
+})();
+
 function uiEscapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -257,6 +424,22 @@ function getPreferredTheme() {
     return localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
 }
 
+// Единые русские подписи системных ролей. Технические имена (admin/user)
+// остаются в БД и в значениях селектов — меняется только отображение.
+const ROLE_DISPLAY_NAMES = Object.freeze({ admin: 'Администратор', user: 'Пользователь' });
+function roleDisplayName(role) {
+    if (role === null || role === undefined) return 'Пользователь';
+    if (typeof role === 'string') {
+        return ROLE_DISPLAY_NAMES[role.trim().toLowerCase()] || role;
+    }
+    if (role.display_name) return role.display_name;
+    const name = String(role.name || '').trim();
+    const id = Number(role.id || role.role_id);
+    if (id === 1 || name.toLowerCase() === 'admin') return ROLE_DISPLAY_NAMES.admin;
+    if (id === 2 || name.toLowerCase() === 'user') return ROLE_DISPLAY_NAMES.user;
+    return name || 'Пользователь';
+}
+
 function updateAccent(acc_color) {
     const root = document.documentElement;
     const color = normalizeHexColor(acc_color || localStorage.getItem('accentColor') || '#2563eb');
@@ -287,27 +470,20 @@ function initAccentColorGlobal() {
             
             // Права и название роли доступны по authMiddleware
             let userPermissions = user.permissions || user.role_permissions || {};
-            let roleName = user.is_super_admin ? 'Супер-админ' : (user.role_id === 1 ? 'Администратор' : 'Пользователь');
+            let roleName = user.is_super_admin
+                ? 'Системный администратор'
+                : roleDisplayName({ id: user.role_id, name: user.role_name });
             try {
                 if (user.role_id) {
                     const permResp = await fetch(`/api/admin/roles/${user.role_id}/permissions`, {
                         headers: { 'Authorization': `Bearer ${token}` }
                     });
                     if (permResp.ok) userPermissions = (await permResp.json()).permissions || {};
-                    const roleResp = await fetch(`/api/admin/roles/${user.role_id}`, {
-                        headers: { 'Authorization': `Bearer ${token}` }
-                    });
-                    if (roleResp.ok && !user.is_super_admin) {
-                        const fetchedName = (await roleResp.json()).role?.name;
-                        if (fetchedName) {
-                            const lower = fetchedName.toLowerCase();
-                            roleName = lower === 'admin' ? 'Администратор' : lower === 'user' ? 'Пользователь' : fetchedName;
-                        }
-                    }
                 }
             } catch (e) {}
             user.permissions = userPermissions;
             window.currentUser = user;
+            document.dispatchEvent(new CustomEvent('currentUserLoaded', { detail: user }));
             
             // Обновляем аватар; если файл не загрузился — запасное изображение
             const defaultAvatar = '../materials/avatar_for_profile.png';
@@ -448,10 +624,10 @@ function applyTheme(theme) {
     if (themeIconImg) {
         if (normalized === 'light') {
             themeIconImg.src = '../materials/icons8-солнце-96.png';
-            themeIconImg.alt = 'Light theme';
+            themeIconImg.alt = 'Светлая тема';
         } else {
             themeIconImg.src = '../materials/icons8-луна-96.png';
-            themeIconImg.alt = 'Dark theme';
+            themeIconImg.alt = 'Тёмная тема';
         }
     }
 
@@ -468,6 +644,7 @@ function applyTheme(theme) {
     } catch (e) {}
 
     localStorage.setItem('theme', normalized);
+    window.dispatchEvent(new CustomEvent('themechange', { detail: { theme: normalized } }));
 }
 
 function initTheme() {
@@ -537,6 +714,8 @@ function initUserDropdown() {
         console.error('Logout error:', error);
     } finally {
         localStorage.removeItem('token');
+        localStorage.removeItem('kisLastUserActivityAt');
+        localStorage.removeItem('kisLastSessionPingAt');
         window.location.href = '/html/login.html';
     }
 }
@@ -579,3 +758,105 @@ document.addEventListener('DOMContentLoaded',  async () => {
         try { loadUnreadCount(); } catch (e) {}
     }, 30000);
 });
+
+// ========== РЕПОРТЫ ТЕСТИРОВЩИКОВ ==========
+// Подключаем плавающую кнопку на всех страницах, где есть main.js.
+(function loadBugReporter() {
+    if (window.__kisBugReporterLoaded || document.querySelector('script[data-bug-reporter]')) return;
+    const script = document.createElement('script');
+    script.src = '/scripts/bug-report.js';
+    script.defer = true;
+    script.dataset.bugReporter = '1';
+    document.head.appendChild(script);
+})();
+
+// ========== АВТОМАТИЧЕСКИЙ ВЫХОД ПОСЛЕ ЧАСА БЕЗДЕЙСТВИЯ ==========
+// Сервер тоже завершает такую сессию, но таймер в браузере нужен, чтобы
+// фоновые опросы счётчиков не удерживали открытую вкладку авторизованной.
+(function initSessionIdleGuard() {
+    const IDLE_LIMIT_MS = 60 * 60 * 1000;
+    const ACTIVITY_KEY = 'kisLastUserActivityAt';
+    // Пока пользователь действительно работает, раз в 5 минут продлеваем
+    // серверную сессию. Фоновые опросы счётчиков этого не делают.
+    const PING_KEY = 'kisLastSessionPingAt';
+    const PING_INTERVAL_MS = 5 * 60 * 1000;
+    if (window.location.pathname.includes('/login.html')) return;
+    if (!localStorage.getItem('token')) return;
+
+    if (!localStorage.getItem(ACTIVITY_KEY)) {
+        localStorage.setItem(ACTIVITY_KEY, String(Date.now()));
+    }
+
+    const pingSession = async () => {
+        const token = localStorage.getItem('token');
+        if (!token) return;
+        try {
+            const response = await fetch('/api/auth/me', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (response.status === 401) {
+                localStorage.removeItem('token');
+                localStorage.removeItem(ACTIVITY_KEY);
+                localStorage.removeItem(PING_KEY);
+                window.location.replace('/html/login.html?error=unauthorized');
+            }
+        } catch (e) {}
+    };
+
+    let lastWrite = 0;
+    const markActivity = () => {
+        const now = Date.now();
+        if (now - lastWrite < 5000) return;
+        lastWrite = now;
+        try { localStorage.setItem(ACTIVITY_KEY, String(now)); } catch (e) {}
+        const lastPing = Number(localStorage.getItem(PING_KEY)) || 0;
+        if (now - lastPing >= PING_INTERVAL_MS) {
+            try { localStorage.setItem(PING_KEY, String(now)); } catch (e) {}
+            pingSession();
+        }
+    };
+
+    ['pointerdown', 'keydown', 'mousemove', 'wheel', 'touchstart', 'scroll'].forEach(eventName => {
+        window.addEventListener(eventName, markActivity, { passive: true, capture: true });
+    });
+
+    let timer = null;
+    const finishIdleSession = async () => {
+        if (timer) {
+            clearInterval(timer);
+            timer = null;
+        }
+        const token = localStorage.getItem('token');
+        if (!token) return;
+        try {
+            await fetch('/api/auth/logout', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+        } catch (e) {}
+        localStorage.removeItem('token');
+        localStorage.removeItem(ACTIVITY_KEY);
+        localStorage.removeItem(PING_KEY);
+        if (!window.location.pathname.includes('/login.html')) {
+            window.location.replace('/html/login.html?error=idle');
+        }
+    };
+
+    const checkIdle = () => {
+        if (!localStorage.getItem('token')) {
+            if (timer) clearInterval(timer);
+            return;
+        }
+        const lastActivity = Number(localStorage.getItem(ACTIVITY_KEY)) || 0;
+        if (!lastActivity) {
+            markActivity();
+            return;
+        }
+        if (Date.now() - lastActivity >= IDLE_LIMIT_MS) {
+            finishIdleSession();
+        }
+    };
+
+    timer = setInterval(checkIdle, 30000);
+    checkIdle();
+})();

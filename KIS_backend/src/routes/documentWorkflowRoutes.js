@@ -3,6 +3,56 @@ const router = express.Router();
 const { authMiddleware } = require('../middleware/auth');
 const { query, transaction } = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
+const { assertTransition } = require('../utils/documentStateMachine');
+
+const STEP_TYPES = new Set(['approval', 'signature', 'review', 'visa', 'notification']);
+const ASSIGNEE_TYPES = new Set(['user', 'author', 'department_manager', 'post', 'role']);
+
+// Строгая нормализация шагов маршрута: только известные поля и типы.
+function validateWorkflowSteps(steps) {
+    if (!Array.isArray(steps) || steps.length === 0 || steps.length > 100) {
+        throw new Error('Некорректный маршрут согласования');
+    }
+    return steps.map((step, i) => {
+        if (!step || typeof step !== 'object' || Array.isArray(step)) {
+            throw new Error(`Некорректный этап маршрута #${i + 1}`);
+        }
+        const type = String(step.type || 'approval');
+        if (!STEP_TYPES.has(type)) {
+            throw new Error(`Недопустимый тип этапа: ${type}`);
+        }
+        const assigneeType = String(step.assignee_type || 'user');
+        if (!ASSIGNEE_TYPES.has(assigneeType)) {
+            throw new Error(`Недопустимый тип исполнителя: ${assigneeType}`);
+        }
+        const positiveId = (value) => {
+            const n = Number(value);
+            return Number.isInteger(n) && n > 0 ? n : null;
+        };
+        // Шаблон может вернуть role объектом ({ id, name }). В БД храним только
+        // человекочитаемую подпись, поэтому сначала берём role_label.
+        const rawRole = typeof step.role_label === 'string' && step.role_label.trim()
+            ? step.role_label
+            : (step.role && typeof step.role === 'object'
+                ? (step.role.role_label || step.role.name || '')
+                : step.role);
+        return {
+            id: typeof step.id === 'string' && step.id.length <= 100 ? step.id : uuidv4(),
+            order: i + 1,
+            type,
+            user_id: positiveId(step.user_id),
+            role: String(rawRole || '').slice(0, 200),
+            status: 'pending',
+            comment: null,
+            completed_at: null,
+            assignee_type: assigneeType,
+            assignee_user_id: positiveId(step.assignee_user_id),
+            assignee_post_id: positiveId(step.assignee_post_id),
+            assignee_department_id: positiveId(step.assignee_department_id),
+            assignee_role_id: positiveId(step.assignee_role_id)
+        };
+    });
+}
 
 // =====================================================
 // СОГЛАСОВАНИЕ ДОКУМЕНТОВ
@@ -96,7 +146,7 @@ router.post('/documents/:id/submit', authMiddleware, async (req, res) => {
             let incomingSteps = null;
             
             if (customRouteData && Array.isArray(customRouteData.steps) && customRouteData.steps.length > 0) {
-                incomingSteps = customRouteData.steps;
+                incomingSteps = validateWorkflowSteps(customRouteData.steps);
             }
             
             // Если маршрута нет — создаём его (из кастомного route_data или из шаблона)
@@ -121,11 +171,7 @@ router.post('/documents/:id/submit', authMiddleware, async (req, res) => {
                     }
                     
                     const wt = wtResult.rows[0];
-                    stepsToUse = wt.steps || [];
-                    
-                    if (stepsToUse.length === 0) {
-                        throw new Error('Шаблон процесса пуст');
-                    }
+                    stepsToUse = validateWorkflowSteps(wt.steps || []);
                     
                     // Увеличиваем счётчик использования
                     await client.query(
@@ -188,11 +234,30 @@ router.post('/documents/:id/submit', authMiddleware, async (req, res) => {
             } else {
                 route = routeResult.rows[0];
                 
-                // Если маршрут есть, но передан кастомный route_data — обновляем его
+                // Если маршрут есть, но передан кастомный route_data — обновляем его.
+                // Исполнители должны резолвиться так же, как при первом запуске,
+                // иначе шаги из шаблона остаются без user_id.
                 if (incomingSteps) {
+                    const { resolveAllSteps } = require('../services/assigneeResolver');
+                    const resolvedSteps = await resolveAllSteps(
+                        incomingSteps.map(s => ({
+                            ...s,
+                            assignee_user_id: s.assignee_user_id || (s.assignee_type === 'user' ? s.user_id : null)
+                        })),
+                        { created_by: doc.created_by, department_id: doc.department_id }
+                    );
+                    
+                    const unresolvedCount = resolvedSteps.filter(s => s.unresolved).length;
+                    if (unresolvedCount > 0) {
+                        throw new Error(
+                            `Не удалось определить исполнителей для ${unresolvedCount} этапов. ` +
+                            `Проверьте оргструктуру и настройки маршрута.`
+                        );
+                    }
+                    
                     const routeData = {
                         ...route.route_data,
-                        steps: incomingSteps,
+                        steps: resolvedSteps.map((s, i) => ({ ...s, order: i + 1 })),
                         allow_parallel: customRouteData?.allow_parallel || route.route_data?.allow_parallel || false
                     };
                     
@@ -234,6 +299,7 @@ router.post('/documents/:id/submit', authMiddleware, async (req, res) => {
             );
             
             // Обновляем статус документа
+            assertTransition(doc.status, 'on_approval');
             const updateDoc = await client.query(
                 `UPDATE documents SET status = 'on_approval', updated_at = CURRENT_TIMESTAMP
                  WHERE id = $1 RETURNING *`,
@@ -330,6 +396,7 @@ router.post('/documents/:id/approve', authMiddleware, async (req, res) => {
                 const hasSignatureSteps = steps.some(s => s.type === 'signature');
                 newStatus = hasSignatureSteps ? 'signed' : 'approved';
             }
+            assertTransition(doc.status, newStatus);
             
             const updateDoc = await client.query(
                 `UPDATE documents SET status = $1, updated_at = CURRENT_TIMESTAMP
@@ -438,6 +505,7 @@ router.post('/documents/:id/reject', authMiddleware, async (req, res) => {
             );
             
             // Возвращаем документ в revision
+            assertTransition(doc.status, 'revision');
             const updateDoc = await client.query(
                 `UPDATE documents SET status = 'revision', updated_at = CURRENT_TIMESTAMP
                  WHERE id = $1 RETURNING *`,
@@ -517,6 +585,7 @@ router.post('/documents/:id/cancel', authMiddleware, async (req, res) => {
                 [JSON.stringify(newRouteData), route.id]
             );
             
+            assertTransition(doc.status, 'cancelled');
             const updateDoc = await client.query(
                 `UPDATE documents SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
                  WHERE id = $1 RETURNING *`,
@@ -587,7 +656,7 @@ router.post('/documents/:id/save-route-as-template', authMiddleware, async (req,
         res.status(201).json({ template: result.rows[0] });
     } catch (error) {
         console.error('Save route as template error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -648,7 +717,7 @@ router.get('/documents/:id/route-history', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Get route history error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -693,7 +762,7 @@ router.get('/documents/:id/current-step', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Get current step error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -744,7 +813,7 @@ router.get('/documents/my-approvals', authMiddleware, async (req, res) => {
         res.json({ documents });
     } catch (error) {
         console.error('Get my approvals error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 

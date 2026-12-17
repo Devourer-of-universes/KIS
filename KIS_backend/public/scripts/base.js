@@ -318,7 +318,9 @@ function renderNotes(containerId, notes, isPersonal) {
                 
                 <button class="note-delete" 
                         onclick="event.stopPropagation(); confirmDeleteNote('${note.id}')" 
-                        title="Удалить"></button>
+                        title="Удалить" aria-label="Удалить заметку">
+                    <img src="../materials/icons8-удалить-96.png" alt="">
+                </button>
                 
                 <div class="note-text">${escapeHtml(note.content)}</div>
                 
@@ -666,16 +668,16 @@ function renderCalendar(containerId, isFullscreen = false) {
     // Строим календарь
     let html = `
         <div class="calendar-header">
-            <button class="cal-nav-btn" onclick="calendarPrevMonth()">◀</button>
+            <button class="cal-nav-btn" onclick="calendarPrevMonth()" title="Предыдущий месяц" aria-label="Предыдущий месяц"><img src="../materials/back.png" class="cal-nav-icon" alt=""></button>
             <div class="calendar-month-selector">
-                <select id="monthSelect" onchange="calendarChangeMonth()">
+                <select class="calendar-month-select" aria-label="Месяц" onchange="calendarChangeMonth('${containerId}')">
                     ${getMonthOptions(month)}
                 </select>
-                <select id="yearSelect" onchange="calendarChangeYear()">
+                <select class="calendar-year-select" aria-label="Год" onchange="calendarChangeYear('${containerId}')">
                     ${getYearOptions(year)}
                 </select>
             </div>
-            <button class="cal-nav-btn" onclick="calendarNextMonth()">▶</button>
+            <button class="cal-nav-btn" onclick="calendarNextMonth()" title="Следующий месяц" aria-label="Следующий месяц"><img src="../materials/back.png" class="cal-nav-icon cal-nav-icon--next" alt=""></button>
             ${isFullscreen ? `<button class="today-btn" onclick="calendarToday()">Сегодня</button>` : ''}
         </div>
         <div class="calendar-weekdays">
@@ -708,8 +710,8 @@ function renderCalendar(containerId, isFullscreen = false) {
             <div class="${classes}" onclick="openDateModal(${year}, ${month + 1}, ${day})">
                 <span class="day-number">${day}</span>
                 <div class="day-indicators">
-                    ${tasksCount > 0 ? `<span class="indicator tasks">${tasksCount}</span>` : ''}
-                    ${deadlinesCount > 0 ? `<span class="indicator deadlines">${deadlinesCount}</span>` : ''}
+                    ${tasksCount > 0 ? `<span class="indicator tasks" title="Задачи: ${tasksCount}" aria-label="Задачи: ${tasksCount}">${tasksCount}</span>` : ''}
+                    ${deadlinesCount > 0 ? `<span class="indicator deadlines" title="Дедлайны: ${deadlinesCount}" aria-label="Дедлайны: ${deadlinesCount}">${deadlinesCount}</span>` : ''}
                 </div>
             </div>
         `;
@@ -723,6 +725,16 @@ function renderCalendar(containerId, isFullscreen = false) {
     }
     
     html += `</div>`;
+
+    if (isFullscreen) {
+        html += `
+            <div class="calendar-legend">
+                <span class="calendar-legend-item"><span class="calendar-legend-dot tasks"></span> Задачи</span>
+                <span class="calendar-legend-item"><span class="calendar-legend-dot deadlines"></span> Дедлайны</span>
+            </div>
+        `;
+    }
+
     container.innerHTML = html;
 }
 // - renderMiniCalendar()
@@ -1944,6 +1956,13 @@ function initGanttControls() {
         };
     }
     
+
+    // --- Экспорт ---
+    if (exportBtn) {
+        const newExport = exportBtn.cloneNode(true);
+        exportBtn.parentNode.replaceChild(newExport, exportBtn);
+        newExport.onclick = () => exportGanttToPNG();
+    }
     // --- КНОПКИ ЗУМА ---
     zoomBtns.forEach(btn => {
         const newBtn = btn.cloneNode(true);
@@ -2008,10 +2027,36 @@ function updateMonthYearDisplay() {
 // Экспорт Ганта в PNG
 async function exportGanttToPNG() {
     const element = document.querySelector('.gantt-wrapper');
-    if (!element) return;
-    
-    showToast('Функция экспорта в разработке', 'info');
-    // TODO: Использовать html2canvas
+    if (!element) {
+        showToast('Диаграмма Ганта не найдена', 'error');
+        return;
+    }
+    if (typeof html2canvas !== 'function') {
+        showToast('Экспорт PNG недоступен: библиотека html2canvas не подключена', 'error');
+        return;
+    }
+
+    const exportBtn = document.getElementById('ganttExportBtn');
+    if (exportBtn) exportBtn.disabled = true;
+
+    try {
+        const canvas = await html2canvas(element, {
+            backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--c_surf').trim() || '#ffffff',
+            scale: Math.max(2, window.devicePixelRatio || 1),
+            useCORS: true
+        });
+        const link = document.createElement('a');
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        link.download = `gantt-${stamp}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('Диаграмма Ганта экспортирована в PNG', 'success');
+    } catch (error) {
+        console.error('exportGanttToPNG error:', error);
+        showToast('Не удалось экспортировать диаграмму Ганта', 'error');
+    } finally {
+        if (exportBtn) exportBtn.disabled = false;
+    }
 }
 
 function renderGantt() {
@@ -2143,9 +2188,11 @@ function calendarToday() {
     renderFullscreenCalendar();
 }
 
-function calendarChangeMonth() {
-    const month = parseInt(document.getElementById('monthSelect')?.value);
-    const year = parseInt(document.getElementById('yearSelect')?.value);
+function applyCalendarSelection(containerId) {
+    const root = document.getElementById(containerId);
+    if (!root) return;
+    const month = parseInt(root.querySelector('.calendar-month-select')?.value, 10);
+    const year = parseInt(root.querySelector('.calendar-year-select')?.value, 10);
     if (!isNaN(month) && !isNaN(year)) {
         currentCalendarDate = new Date(year, month, 1);
         renderMiniCalendar();
@@ -2153,14 +2200,12 @@ function calendarChangeMonth() {
     }
 }
 
-function calendarChangeYear() {
-    const month = parseInt(document.getElementById('monthSelect')?.value);
-    const year = parseInt(document.getElementById('yearSelect')?.value);
-    if (!isNaN(month) && !isNaN(year)) {
-        currentCalendarDate = new Date(year, month, 1);
-        renderMiniCalendar();
-        renderFullscreenCalendar();
-    }
+function calendarChangeMonth(containerId) {
+    applyCalendarSelection(containerId);
+}
+
+function calendarChangeYear(containerId) {
+    applyCalendarSelection(containerId);
 }
 // - getMonthOptions(), getYearOptions()
 function getMonthOptions(selectedMonth) {
@@ -2177,10 +2222,14 @@ function getYearOptions(selectedYear) {
     return options;
 }
 function updateCalendarSelectors() {
-    const monthSelect = document.getElementById('monthSelect');
-    const yearSelect = document.getElementById('yearSelect');
-    if (monthSelect) monthSelect.value = currentCalendarDate.getMonth();
-    if (yearSelect) yearSelect.value = currentCalendarDate.getFullYear();
+    ['miniCalendar', 'fullscreenCalendar'].forEach(containerId => {
+        const root = document.getElementById(containerId);
+        if (!root) return;
+        const monthSelect = root.querySelector('.calendar-month-select');
+        const yearSelect = root.querySelector('.calendar-year-select');
+        if (monthSelect) monthSelect.value = currentCalendarDate.getMonth();
+        if (yearSelect) yearSelect.value = currentCalendarDate.getFullYear();
+    });
 }
 
 // Открытие полноэкранного календаря
@@ -2909,16 +2958,16 @@ function closeQuickCreateTaskModal() {
 }
 function updateStatusBadge(status) {
     const badge = document.getElementById('taskStatusBadge');
+    if (!badge) return;
     const statusMap = {
-        pending: { label: '⏳ Ожидает', color: '#f59e0b' },
-        in_progress: { label: 'В работе', color: '#3b82f6' },
-        completed: { label: 'Выполнена', color: '#10b981' },
-        cancelled: { label: 'Отменена', color: '#ef4444' }
+        pending: { label: 'Ожидает', className: 'status-pending' },
+        in_progress: { label: 'В работе', className: 'status-in_progress' },
+        completed: { label: 'Выполнена', className: 'status-completed' },
+        cancelled: { label: 'Отменена', className: 'status-cancelled' }
     };
     const info = statusMap[status] || statusMap.pending;
     badge.textContent = info.label;
-    badge.style.background = info.color;
-    badge.style.color = 'white';
+    badge.className = 'task-status-badge ' + info.className;
 }
 function updateProgressDisplay(value) {
     document.getElementById('progressValue').textContent = value + '%';
@@ -9105,15 +9154,16 @@ function renderTaskView(task) {
 
 function updateViewStatusBadge(status) {
     const badge = document.getElementById('taskViewStatusBadge');
+    if (!badge) return;
     const map = {
-        pending: { label: '⏳ Ожидает', style: 'background: #fef3c7; color: #d97706;' },
-        in_progress: { label: 'В работе', style: 'background: #dbeafe; color: #2563eb;' },
-        completed: { label: 'Выполнена', style: 'background: #d1fae5; color: #059669;' },
-        cancelled: { label: 'Отменена', style: 'background: #fee2e2; color: #dc2626;' }
+        pending: 'Ожидает',
+        in_progress: 'В работе',
+        completed: 'Выполнена',
+        cancelled: 'Отменена'
     };
-    const info = map[status] || map.pending;
-    badge.textContent = info.label;
-    badge.style.cssText = info.style + ' padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;';
+    const safeStatus = map[status] ? status : 'pending';
+    badge.textContent = map[safeStatus];
+    badge.className = 'task-status-badge status-' + safeStatus;
 }
 
 function renderViewCustomFields(task) {

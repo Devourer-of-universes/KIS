@@ -83,7 +83,7 @@ function renderDocumentView(doc) {
     try {
         const regSpan = document.getElementById('docViewRegNumber');
         if (doc.reg_number) {
-            regSpan.textContent = '№' + doc.reg_number;
+            regSpan.textContent = /^№/i.test(doc.reg_number) ? doc.reg_number : '№' + doc.reg_number;
             regSpan.style.display = 'inline';
         } else {
             regSpan.style.display = 'none';
@@ -417,9 +417,9 @@ function renderDocViewRoute(route) {
     container.innerHTML = steps.map((step, idx) => {
         const statusIcon = {
             'pending':   '⏳',
-            'approved':  '',
-            'rejected':  '',
-            'cancelled': ''
+            'approved':  '✓',
+            'rejected':  '✗',
+            'cancelled': '—'
         }[step.status] || '⏳';
         
         const isCurrent = idx === currentPendingIdx;
@@ -481,6 +481,22 @@ function renderDocViewSignatures(signatures) {
 // КНОПКИ ДЕЙСТВИЙ (зависит от статуса)
 // =====================================================
 
+function canRegisterDocuments() {
+    if (window.currentUser?.is_super_admin) return true;
+    const perms = window.currentUser?.permissions || {};
+    if (perms.all === true) return true;
+    const documents = perms.documents || {};
+    return documents.register === true || documents.register === 'all';
+}
+
+// Права пользователя могут загрузиться после открытия карточки по ссылке.
+// Перерисовываем кнопки, когда они станут известны.
+document.addEventListener('currentUserLoaded', () => {
+    if (docViewState?.document) {
+        try { renderDocViewActions(docViewState.document); } catch (e) { console.error('Кнопки:', e); }
+    }
+});
+
 function renderDocViewActions(doc) {
     const headerRight = document.querySelector('.doc-view-header-right');
     if (!headerRight) return;
@@ -527,7 +543,7 @@ function renderDocViewActions(doc) {
     
     // --- Зарегистрировать ---
     if (registerBtn) {
-        if (['signed', 'approved'].includes(doc.status) && !doc.reg_number) {
+        if (canRegisterDocuments() && ['signed', 'approved'].includes(doc.status) && !doc.reg_number) {
             registerBtn.style.display = '';
             registerBtn.onclick = () => registerDocument(doc.id);
         } else {
@@ -1014,7 +1030,8 @@ async function openSubmitApprovalModal(doc, steps, templates) {
                 window.__modalRouteState.steps = (tmpl.steps || []).map(s => ({
                     id: s.id || ('step_' + Math.random().toString(36).substr(2, 9)),
                     type: s.type || 'approval',
-                    role_label: s.role_label || s.role || '',
+                    role_label: typeof s.role_label === 'string' ? s.role_label
+                        : (typeof s.role === 'string' ? s.role : (s.role?.name || '')),
                     assignee_type: s.assignee_type || 'user',
                     assignee_user_id: s.assignee_user_id || null,
                     assignee_post_id: s.assignee_post_id || null,
@@ -1022,7 +1039,7 @@ async function openSubmitApprovalModal(doc, steps, templates) {
                     assignee_role_id: s.assignee_role_id || null,
                     user: s.user || null,
                     post: s.post || null,
-                    role: s.role || null,
+                    role: typeof s.role === 'string' ? s.role : null,
                     department: s.department || null
                 }));
                 
@@ -1231,7 +1248,7 @@ function renderModalStepAssigneeFields(idx, step) {
         // Селект должностей — заглушка пока с input
         return `
             <div class="sa-field">
-                <label class="sa-label">Должность (ID)</label>
+                <label class="sa-label">Должность${step.post?.name ? `: ${escapeHtml(step.post.name)}` : ''}</label>
                 <input type="number" class="sa-input" 
                        value="${step.assignee_post_id || ''}"
                        placeholder="ID должности"
@@ -1243,7 +1260,7 @@ function renderModalStepAssigneeFields(idx, step) {
     if (assigneeType === 'role') {
         return `
             <div class="sa-field">
-                <label class="sa-label">Роль (ID)</label>
+                <label class="sa-label">Роль${step.role?.name ? `: ${escapeHtml(typeof roleDisplayName === 'function' ? roleDisplayName(step.role) : step.role.name)}` : ''}</label>
                 <input type="number" class="sa-input" 
                        value="${step.assignee_role_id || ''}"
                        placeholder="ID роли"
@@ -1269,9 +1286,13 @@ function getStepAssigneeLabelFromState(step, state) {
         case 'department_manager':
             return 'Руководитель отдела автора';
         case 'post':
-            return step.assignee_post_id ? `ID должности: ${step.assignee_post_id}` : 'Должность не выбрана';
+            if (step.post?.name) return step.post.name;
+            return step.assignee_post_id ? `Должность #${step.assignee_post_id}` : 'Должность не выбрана';
         case 'role':
-            return step.assignee_role_id ? `ID роли: ${step.assignee_role_id}` : 'Роль не выбрана';
+            if (step.role?.name) {
+                return typeof roleDisplayName === 'function' ? roleDisplayName(step.role) : step.role.name;
+            }
+            return step.assignee_role_id ? `Роль #${step.assignee_role_id}` : 'Роль не выбрана';
         default:
             return '—';
     }
@@ -1314,7 +1335,7 @@ function renderStepsPreview(steps) {
         } else if (step.assignee_post_id && step.post) {
             userName = `Должность: ${step.post.name}`;
         } else if (step.assignee_role_id && step.role) {
-            userName = `Роль: ${step.role.name}`;
+            userName = `Роль: ${typeof roleDisplayName === 'function' ? roleDisplayName(step.role) : step.role.name}`;
         } else if (step.assignee_user_id) {
             userName = `ID: ${step.assignee_user_id}`;
         }

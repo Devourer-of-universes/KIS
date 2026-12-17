@@ -3,8 +3,32 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { authMiddleware } = require('../middleware/auth');
 const { query, transaction } = require('../config/database');
+const { isSuperAdminRequester, isSuperAdminId } = require('../utils/userVisibility');
+const {
+    getPinnedMessages,
+    setMessagePinned
+} = require('../controllers/messageController');
+
+// Личный чат с системным администратором скрыт от всех, кроме него самого.
+const isHiddenSuperAdminChat = async (chatId, req) => {
+    if (isSuperAdminRequester(req)) return false;
+    const result = await query(
+        `SELECT 1
+         FROM chats c
+         WHERE c.id = $1 AND c.is_group = false
+           AND EXISTS (
+               SELECT 1
+               FROM chat_participants cp
+               JOIN users u ON u.id = cp.user_id
+               WHERE cp.chat_id = c.id AND u.is_super_admin = true
+           )`,
+        [chatId]
+    );
+    return result.rows.length > 0;
+};
 
 
 const canModerateChat = async (userId) => {
@@ -24,17 +48,40 @@ const canModerateChat = async (userId) => {
     `, [userId]);
     return r.rows.length > 0;
 };
+
+const isChatMember = async (chatId, userId) => {
+    const result = await query(
+        `SELECT 1 FROM chat_participants WHERE chat_id = $1 AND user_id = $2`,
+        [chatId, userId]
+    );
+    return result.rows.length > 0;
+};
+
+const dangerousUploadExt = new Set(['.html', '.htm', '.svg', '.js', '.mjs', '.php', '.phtml']);
+const allowedUploadExt = new Set([
+    '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp',
+    '.pdf', '.txt', '.doc', '.docx', '.xls', '.xlsx',
+    '.ppt', '.pptx', '.csv', '.zip', '.rar', '.7z'
+]);
+
 const chatUploadDir = path.join(__dirname, '../../uploads/chat-files');
 if (!fs.existsSync(chatUploadDir)) fs.mkdirSync(chatUploadDir, { recursive: true });
 const upload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, chatUploadDir),
     filename: (_req, file, cb) => {
-      const safe = Date.now() + '-' + Math.round(Math.random() * 1e9) + path.extname(file.originalname || '');
+      const safe = Date.now() + '-' + crypto.randomUUID() + path.extname(file.originalname || '');
       cb(null, safe);
     }
   }),
-  limits: { fileSize: 50 * 1024 * 1024 }
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (!allowedUploadExt.has(ext) || dangerousUploadExt.has(ext)) {
+      return cb(new Error('Недопустимый тип файла'), false);
+    }
+    cb(null, true);
+  }
 });
 
 // Получение списка чатов
@@ -64,6 +111,11 @@ const getChats = async (req, res) => {
              FROM chats c
              JOIN chat_participants cp ON cp.chat_id = c.id
              WHERE cp.user_id = $1
+               ${isSuperAdminRequester(req) ? '' : `AND (c.is_group = true OR NOT EXISTS (
+                   SELECT 1 FROM chat_participants cp2
+                   JOIN users su ON su.id = cp2.user_id
+                   WHERE cp2.chat_id = c.id AND su.is_super_admin = true
+               ))`}
              ORDER BY 
                 CASE WHEN c.name = 'Избранное' THEN 0 ELSE 1 END ASC,
                 c.last_message_at DESC`,
@@ -114,34 +166,46 @@ const getChats = async (req, res) => {
             
             // Подгружаем участников для всех чатов (нужно для статусов)
             const allParticipants = await query(
-                `SELECT u.id, u.surname, u.name, u.avatar_uri, u.status,
+                `SELECT u.id, u.surname, u.name, u.avatar_uri, u.status, u.is_super_admin,
                         (EXTRACT(EPOCH FROM (NOW() - u.last_seen_at)) / 60) < $2 as is_online
                  FROM chat_participants cp
                  JOIN users u ON cp.user_id = u.id
                  WHERE cp.chat_id = $1`,
                 [chat.id, process.env.OFFLINE_TIMEOUT_MINUTES || 5]
             );
-            chat.participants = allParticipants.rows;
+            chat.participants = isSuperAdminRequester(req)
+                ? allParticipants.rows
+                : allParticipants.rows.filter(p => p.is_super_admin !== true);
         }
         
         res.json({ chats });
     } catch (error) {
         console.error('Get chats error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 };
 
 // Создание чата
 const createChat = async (req, res) => {
-    console.log('📝 Create chat request body:', req.body);
-    console.log('👤 User ID:', req.userId);
-    
     try {
         const { userIds, name, isGroup } = req.body;
         
         // Валидация
         if (!userIds || !Array.isArray(userIds) || userIds.length === 0) {
             return res.status(400).json({ error: 'Укажите участников чата' });
+        }
+
+        // Системный администратор невидим: начать с ним чат или добавить его нельзя.
+        const requestedIds = [...new Set(userIds.map(Number))].filter(id => Number.isInteger(id) && id > 0);
+        if (!isSuperAdminRequester(req) && requestedIds.length > 0) {
+            const superTarget = await query(
+                `SELECT 1 FROM users
+                 WHERE id = ANY($1::int[]) AND is_super_admin = true AND deleted_at IS NULL`,
+                [requestedIds]
+            );
+            if (superTarget.rows.length > 0) {
+                return res.status(404).json({ error: 'Пользователь не найден' });
+            }
         }
         
         let chatId;
@@ -227,7 +291,7 @@ const createChat = async (req, res) => {
     } catch (error) {
         console.error('❌ Create chat error:', error);
         console.error('Error details:', error.stack);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 };
 
@@ -247,7 +311,14 @@ const getMessages = async (req, res) => {
         if (isParticipant.rows.length === 0) {
             return res.status(403).json({ error: 'Нет доступа к этому чату' });
         }
+
+        if (await isHiddenSuperAdminChat(id, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
+        }
         
+        const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 100);
+        const safeOffset = Math.min(Math.max(parseInt(offset, 10) || 0, 0), 1000000);
+
         const result = await query(
             `SELECT m.id, m.chat_id, m.user_id, 
                     CASE WHEN m.is_deleted THEN '[Сообщение удалено]' ELSE m.content END as content,
@@ -258,8 +329,29 @@ const getMessages = async (req, res) => {
              WHERE m.chat_id = $1 AND m.is_deleted = false
              ORDER BY m.created_at DESC
              LIMIT $2 OFFSET $3`,
-            [id, limit, offset]
+            [id, safeLimit, safeOffset]
         );
+
+        const ids = result.rows.map(r => r.id);
+        const attachmentsResult = ids.length
+            ? await query(
+                `SELECT message_id, id, file_uri, file_name, file_size, file_type, mime_type
+                 FROM message_attachments WHERE message_id = ANY($1::int[]) ORDER BY id`,
+                [ids]
+            )
+            : { rows: [] };
+        const attachmentsByMessage = new Map();
+        for (const a of attachmentsResult.rows) {
+            if (!attachmentsByMessage.has(a.message_id)) attachmentsByMessage.set(a.message_id, []);
+            attachmentsByMessage.get(a.message_id).push({
+                id: a.id,
+                uri: a.file_uri,
+                name: a.file_name,
+                size: a.file_size,
+                type: a.file_type,
+                mimeType: a.mime_type
+            });
+        }
         
         // Обновляем время последнего прочтения
         await query(
@@ -268,10 +360,17 @@ const getMessages = async (req, res) => {
             [id, req.userId]
         );
         
-        res.json({ messages: result.rows.reverse() });
+        res.json({
+            messages: result.rows.reverse().map(m => ({
+                ...m,
+                attachments: attachmentsByMessage.get(m.id) || []
+            })),
+            hasMore: result.rows.length === safeLimit,
+            nextOffset: safeOffset + result.rows.length
+        });
     } catch (error) {
         console.error('Get messages error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 };
 
@@ -316,17 +415,32 @@ const sendMessage = async (req, res) => {
             [req.userId]
         );
         
+        const attachmentsResult = await query(
+            `SELECT id, file_uri, file_name, file_size, file_type, mime_type
+             FROM message_attachments WHERE message_id = $1 ORDER BY id`,
+            [message.id]
+        );
+
         const responseMessage = {
             ...message,
-            surname: userResult.rows[0].surname,
-            name: userResult.rows[0].name,
-            avatar_uri: userResult.rows[0].avatar_uri
+            surname: userResult.rows[0]?.surname || '',
+            name: userResult.rows[0]?.name || '',
+            avatar_uri: userResult.rows[0]?.avatar_uri || null,
+            attachments: attachmentsResult.rows.map(a => ({
+                id: a.id,
+                uri: a.file_uri,
+                name: a.file_name,
+                size: a.file_size,
+                type: a.file_type,
+                mimeType: a.mime_type
+            }))
         };
-        
+
+        await req.app.locals.broadcastChatMessage?.(responseMessage, req.userId);
         res.status(201).json({ success: true, message: responseMessage });
     } catch (error) {
         console.error('Send message error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 };
 // Получение информации о чате (с участниками)
@@ -343,6 +457,10 @@ const getChatById = async (req, res) => {
         if (isParticipant.rows.length === 0) {
             return res.status(403).json({ error: 'Нет доступа к этому чату' });
         }
+
+        if (await isHiddenSuperAdminChat(id, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
+        }
         
         // Получаем информацию о чате
         const chatResult = await query(
@@ -358,7 +476,7 @@ const getChatById = async (req, res) => {
         
         // Получаем участников чата
         const participantsResult = await query(
-            `SELECT u.id, u.surname, u.name, u.avatar_uri, u.status,
+            `SELECT u.id, u.surname, u.name, u.avatar_uri, u.status, u.is_super_admin,
                     (EXTRACT(EPOCH FROM (NOW() - u.last_seen_at)) / 60) < $2 as is_online
              FROM chat_participants cp
              JOIN users u ON cp.user_id = u.id
@@ -366,25 +484,30 @@ const getChatById = async (req, res) => {
             [id, process.env.OFFLINE_TIMEOUT_MINUTES || 5]
         );
         
-        chat.participants = participantsResult.rows;
+        chat.participants = isSuperAdminRequester(req)
+            ? participantsResult.rows
+            : participantsResult.rows.filter(p => p.is_super_admin !== true);
         
         res.json({ chat });
     } catch (error) {
         console.error('Get chat by id error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 };
 
 router.post('/:chatId/upload', authMiddleware, upload.single('file'), async (req, res) => {
-    console.log('📁 Upload request received');
-    console.log('File:', req.file);
-    console.log('Body:', req.body);
-    console.log('ChatId:', req.params.chatId);
-    
     try {
         const { chatId } = req.params;
         const file = req.file;
-        
+
+        if (!await isChatMember(chatId, req.userId)) {
+            return res.status(403).json({ error: 'Нет доступа к чату' });
+        }
+
+        if (await isHiddenSuperAdminChat(chatId, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
+        }
+
         if (!file) {
             return res.status(400).json({ error: 'Файл не загружен' });
         }
@@ -429,30 +552,31 @@ router.post('/:chatId/upload', authMiddleware, upload.single('file'), async (req
         // Получаем данные пользователя
         const userResult = await query(`SELECT surname, name, avatar_uri FROM users WHERE id = $1`, [req.userId]);
         
-        res.status(201).json({ 
-            success: true, 
-            message: {
+        const responseMessage = {
+            id: messageId,
+            chat_id: parseInt(chatId),
+            user_id: req.userId,
+            content: content,
+            created_at: new Date().toISOString(),
+            surname: userResult.rows[0]?.surname || '',
+            name: userResult.rows[0]?.name || '',
+            avatar_uri: userResult.rows[0]?.avatar_uri || null,
+            attachments: [{
                 id: messageId,
-                chat_id: parseInt(chatId),
-                user_id: req.userId,
-                content: content,
-                created_at: new Date().toISOString(),
-                surname: userResult.rows[0].surname,
-                name: userResult.rows[0].name,
-                avatar_uri: userResult.rows[0].avatar_uri,
-                attachments: [{
-                    id: messageId,
-                    file_uri: `/uploads/chat-files/${file.filename}`,
-                    file_name: file.originalname,
-                    file_size: file.size,
-                    file_type: fileType
-                }]
-            }
-        });
-        
+                uri: `/uploads/chat-files/${file.filename}`,
+                name: originalName,
+                size: file.size,
+                type: fileType,
+                mimeType: file.mimetype
+            }]
+        };
+
+        await req.app.locals.broadcastChatMessage?.(responseMessage, req.userId);
+        res.status(201).json({ success: true, message: responseMessage });
+
     } catch (error) {
         console.error('Upload error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Маршруты
@@ -461,11 +585,20 @@ router.get('/', getChats);
 router.post('/', createChat);
 
 router.get('/:id/messages', getMessages);
+router.get('/:id/pinned-messages', getPinnedMessages);
 
 router.get('/:id/media', authMiddleware, async (req, res) => {
     try {
         const { id } = req.params;
-        
+
+        if (!await isChatMember(id, req.userId)) {
+            return res.status(403).json({ error: 'Нет доступа к чату' });
+        }
+
+        if (await isHiddenSuperAdminChat(id, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
+        }
+
         console.log('Media request for chat:', id);
         
         // Правильный запрос с uploaded_at
@@ -508,7 +641,7 @@ router.get('/:id/media', authMiddleware, async (req, res) => {
         res.json({ files, images });
     } catch (error) {
         console.error('Get media error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -537,7 +670,7 @@ const editMessage = async (req, res) => {
         res.json({ success: true, message: result.rows[0] });
         
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 };
 const deleteMessage = async (req, res) => {
@@ -614,7 +747,7 @@ const deleteMessage = async (req, res) => {
         
     } catch (error) {
         console.error('Delete message error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 }; 
 
@@ -651,20 +784,28 @@ const reportMessage = async (req, res) => {
         res.json({ success: true, message: 'Жалоба отправлена модератору', reportId: report.rows[0].id });
     } catch (error) {
         console.error('Report message error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 };
 
 router.put('/messages/:id', authMiddleware, editMessage);
 router.delete('/messages/:id', deleteMessage);
 router.post('/messages/:id/report', authMiddleware, reportMessage);
+router.post('/messages/:id/pin', authMiddleware, setMessagePinned);
+router.delete('/messages/:id/pin', authMiddleware, setMessagePinned);
 router.post('/:chatId/messages', authMiddleware, async (req, res) => {
     try {
         const { chatId } = req.params;
-        const { content, attachments = [] } = req.body;
+        const { content } = req.body;
         
         if (!content || content.trim() === '') {
             return res.status(400).json({ error: 'Сообщение не может быть пустым' });
+        }
+
+        const validAttachment = req.app.locals.validAttachment;
+        const attachments = Array.isArray(req.body.attachments) ? req.body.attachments.slice(0, 10) : [];
+        if (attachments.some(a => !validAttachment || !validAttachment(a))) {
+            return res.status(400).json({ error: 'Некорректное вложение' });
         }
         
         // Проверяем, что пользователь участник чата
@@ -675,6 +816,10 @@ router.post('/:chatId/messages', authMiddleware, async (req, res) => {
         
         if (isParticipant.rows.length === 0) {
             return res.status(403).json({ error: 'Нет доступа к этому чату' });
+        }
+
+        if (await isHiddenSuperAdminChat(chatId, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
         }
         
         // Создаем сообщение
@@ -715,17 +860,32 @@ router.post('/:chatId/messages', authMiddleware, async (req, res) => {
             [req.userId]
         );
         
+        const attachmentsResult = await query(
+            `SELECT id, file_uri, file_name, file_size, file_type, mime_type
+             FROM message_attachments WHERE message_id = $1 ORDER BY id`,
+            [message.id]
+        );
+
         const responseMessage = {
             ...message,
-            surname: userResult.rows[0].surname,
-            name: userResult.rows[0].name,
-            avatar_uri: userResult.rows[0].avatar_uri
+            surname: userResult.rows[0]?.surname || '',
+            name: userResult.rows[0]?.name || '',
+            avatar_uri: userResult.rows[0]?.avatar_uri || null,
+            attachments: attachmentsResult.rows.map(a => ({
+                id: a.id,
+                uri: a.file_uri,
+                name: a.file_name,
+                size: a.file_size,
+                type: a.file_type,
+                mimeType: a.mime_type
+            }))
         };
-        
+
+        await req.app.locals.broadcastChatMessage?.(responseMessage, req.userId);
         res.status(201).json({ success: true, message: responseMessage });
     } catch (error) {
         console.error('Send message error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 router.get('/unread', authMiddleware, async (req, res) => {
@@ -745,7 +905,7 @@ router.get('/unread', authMiddleware, async (req, res) => {
         res.json({ total_unread: parseInt(result.rows[0].total_unread) });
     } catch (error) {
         console.error('Get unread count error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Получение всех групп пользователя
@@ -758,7 +918,7 @@ router.get('/folders', authMiddleware, async (req, res) => {
         res.json({ folders: result.rows });
     } catch (error) {
         console.error('Get folders error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -779,7 +939,7 @@ router.post('/folders', authMiddleware, async (req, res) => {
         res.status(201).json({ folder: result.rows[0] });
     } catch (error) {
         console.error('Create folder error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -824,7 +984,7 @@ router.put('/folders/:id', authMiddleware, async (req, res) => {
         res.json({ folder: result.rows[0] });
     } catch (error) {
         console.error('Update folder error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -852,7 +1012,7 @@ router.delete('/folders/:id', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Delete folder error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -901,7 +1061,7 @@ router.get('/folders/:id/chats', authMiddleware, async (req, res) => {
         res.json({ chats });
     } catch (error) {
         console.error('Get folder chats error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -943,7 +1103,7 @@ router.post('/folders/:folderId/chats/:chatId', authMiddleware, async (req, res)
         
     } catch (error) {
         console.error('Add chat to folder error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Удаление чата из группы
@@ -959,7 +1119,7 @@ router.delete('/folders/:folderId/chats/:chatId', authMiddleware, async (req, re
         res.json({ success: true });
     } catch (error) {
         console.error('Remove chat from folder error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -976,6 +1136,12 @@ router.get('/:id', getChatById);
 router.post('/:id/read', authMiddleware, async (req, res) => {
     try {
         const { id } = req.params;
+        if (!await isChatMember(id, req.userId)) {
+            return res.status(403).json({ error: 'Нет доступа к этому чату' });
+        }
+        if (await isHiddenSuperAdminChat(id, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
+        }
         await query(
             `UPDATE chat_participants SET last_read_at = CURRENT_TIMESTAMP 
              WHERE chat_id = $1 AND user_id = $2`,
@@ -984,7 +1150,7 @@ router.post('/:id/read', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Mark as read error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 ;  
@@ -1028,6 +1194,9 @@ router.get('/:id/settings', authMiddleware, async (req, res) => {
         if (!await isChatParticipant(chatId, req.userId)) {
             return res.status(403).json({ error: 'Нет доступа к этому чату' });
         }
+        if (await isHiddenSuperAdminChat(chatId, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
+        }
         const chatResult = await query(
             `SELECT c.id, c.name, c.avatar_uri, c.is_group, c.created_by,
                     ${chatRoleExpression} AS my_role
@@ -1059,7 +1228,7 @@ router.get('/:id/settings', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Get chat settings error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1069,6 +1238,9 @@ router.patch('/:id/settings', authMiddleware, async (req, res) => {
         const role = await getChatRole(chatId, req.userId);
         if (role !== 'owner') {
             return res.status(403).json({ error: 'Название и аватар чата может менять только владелец' });
+        }
+        if (await isHiddenSuperAdminChat(chatId, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
         }
         const { name, avatar_uri } = req.body;
         if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
@@ -1091,7 +1263,7 @@ router.patch('/:id/settings', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Update chat settings error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1101,6 +1273,9 @@ router.post('/:id/avatar', authMiddleware, upload.single('avatar'), async (req, 
         const role = await getChatRole(chatId, req.userId);
         if (role !== 'owner') {
             return res.status(403).json({ error: 'Аватар чата может менять только владелец' });
+        }
+        if (await isHiddenSuperAdminChat(chatId, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
         }
         if (!req.file) return res.status(400).json({ error: 'Выберите изображение' });
         if (!String(req.file.mimetype || '').startsWith('image/')) {
@@ -1115,7 +1290,7 @@ router.post('/:id/avatar', authMiddleware, upload.single('avatar'), async (req, 
         res.json({ success: true, avatar_uri: avatarUri });
     } catch (error) {
         console.error('Upload chat avatar error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1126,11 +1301,33 @@ router.post('/:id/participants', authMiddleware, async (req, res) => {
         if (role !== 'owner' && role !== 'admin') {
             return res.status(403).json({ error: 'Добавлять участников может только владелец или администратор чата' });
         }
+        if (await isHiddenSuperAdminChat(chatId, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
+        }
+        const chat = await query(`SELECT is_group FROM chats WHERE id = $1`, [chatId]);
+        if (!chat.rows.length) return res.status(404).json({ error: 'Чат не найден' });
+        if (!chat.rows[0].is_group) {
+            return res.status(403).json({ error: 'В личный чат нельзя добавлять участников' });
+        }
         const { userIds } = req.body;
         if (!Array.isArray(userIds) || !userIds.length) {
             return res.status(400).json({ error: 'Выберите пользователей' });
         }
-        const ids = [...new Set(userIds.map(Number))].filter(Boolean);
+        const ids = [...new Set(userIds.map(Number))].filter(id => Number.isInteger(id) && id > 0);
+        if (!ids.length) {
+            return res.status(400).json({ error: 'Выберите пользователей' });
+        }
+        // Системного администратора нельзя добавить в чат (он невидим).
+        if (!isSuperAdminRequester(req)) {
+            const superTarget = await query(
+                `SELECT 1 FROM users
+                 WHERE id = ANY($1::int[]) AND is_super_admin = true AND deleted_at IS NULL`,
+                [ids]
+            );
+            if (superTarget.rows.length > 0) {
+                return res.status(404).json({ error: 'Пользователь не найден' });
+            }
+        }
         for (const uid of ids) {
             await query(
                 `INSERT INTO chat_participants (chat_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
@@ -1142,7 +1339,7 @@ router.post('/:id/participants', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Add chat participants error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1157,6 +1354,12 @@ router.patch('/:id/participants/:userId/role', authMiddleware, async (req, res) 
         const myRole = await getChatRole(chatId, req.userId);
         if (myRole !== 'owner') {
             return res.status(403).json({ error: 'Роли участников назначает только владелец чата' });
+        }
+        if (await isHiddenSuperAdminChat(chatId, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
+        }
+        if (!isSuperAdminRequester(req) && await isSuperAdminId(targetId)) {
+            return res.status(404).json({ error: 'Участник не найден' });
         }
         const target = await query(
             `SELECT c.created_by FROM chat_participants cp
@@ -1177,7 +1380,7 @@ router.patch('/:id/participants/:userId/role', authMiddleware, async (req, res) 
         res.json({ success: true });
     } catch (error) {
         console.error('Change participant role error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1188,6 +1391,12 @@ router.patch('/:id/owner', authMiddleware, async (req, res) => {
         const myRole = await getChatRole(chatId, req.userId);
         if (myRole !== 'owner') {
             return res.status(403).json({ error: 'Передать чат может только владелец' });
+        }
+        if (await isHiddenSuperAdminChat(chatId, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
+        }
+        if (!isSuperAdminRequester(req) && await isSuperAdminId(targetId)) {
+            return res.status(404).json({ error: 'Участник не найден' });
         }
         const target = await query(
             `SELECT 1 FROM chat_participants WHERE chat_id = $1 AND user_id = $2`,
@@ -1208,7 +1417,7 @@ router.patch('/:id/owner', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Transfer chat ownership error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1228,6 +1437,12 @@ router.delete('/:id/participants/:userId', authMiddleware, async (req, res) => {
         }
         const chat = await query(`SELECT created_by FROM chats WHERE id = $1`, [chatId]);
         if (!chat.rows.length) return res.status(404).json({ error: 'Чат не найден' });
+        if (await isHiddenSuperAdminChat(chatId, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
+        }
+        if (!isSuperAdminRequester(req) && await isSuperAdminId(targetId)) {
+            return res.status(404).json({ error: 'Участник не найден' });
+        }
         if (chat.rows[0].created_by === targetId) {
             return res.status(400).json({ error: 'Владельца чата нельзя удалить. Сначала передайте чат другому участнику.' });
         }
@@ -1237,7 +1452,7 @@ router.delete('/:id/participants/:userId', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Remove chat participant error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1248,12 +1463,15 @@ router.delete('/:id', authMiddleware, async (req, res) => {
         if (role !== 'owner') {
             return res.status(403).json({ error: 'Удалить чат может только его владелец' });
         }
+        if (await isHiddenSuperAdminChat(chatId, req)) {
+            return res.status(404).json({ error: 'Чат не найден' });
+        }
         await query(`DELETE FROM chats WHERE id = $1`, [chatId]);
         req.audit.action = 'DELETE chat';
         req.audit.newData = { chat_id: chatId };
         res.json({ success: true });
     } catch (error) {
         console.error('Delete chat error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });

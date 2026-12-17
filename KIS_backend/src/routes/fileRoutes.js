@@ -50,7 +50,7 @@ router.get('/files/stats', authMiddleware, async (req, res) => {
             byType
         });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -63,7 +63,7 @@ router.get('/files', authMiddleware, async (req, res) => {
         );
         res.json({ files: result.rows });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -111,7 +111,7 @@ router.post('/files/upload', authMiddleware, upload.single('file'), async (req, 
         res.status(201).json({ file: result.rows[0] });
     } catch (error) {
         if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -131,7 +131,7 @@ router.delete('/files/:id', authMiddleware, async (req, res) => {
 
         res.json({ success: true });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // =====================================================
@@ -158,7 +158,7 @@ router.get('/files/folder', authMiddleware, async (req, res) => {
         
         res.json({ folders: folders.rows, files: files.rows });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -185,7 +185,7 @@ router.get('/files/folder/:folderId', authMiddleware, async (req, res) => {
         
         res.json({ folders: folders.rows, files: files.rows });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -202,7 +202,7 @@ router.post('/files/folder', authMiddleware, async (req, res) => {
         
         res.status(201).json({ folder: result.rows[0] });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -225,7 +225,7 @@ router.put('/files/move', authMiddleware, async (req, res) => {
         
         res.json({ success: true });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 router.delete('/files/folder/:id', authMiddleware, async (req, res) => {

@@ -56,7 +56,7 @@ router.get('/document-types', authMiddleware, async (req, res) => {
         res.json({ types });
     } catch (error) {
         console.error('Get document types error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -77,7 +77,7 @@ router.get('/document-types/:id', authMiddleware, async (req, res) => {
         res.json({ type: result.rows[0] });
     } catch (error) {
         console.error('Get document type error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -142,7 +142,7 @@ router.post('/document-types',
         res.status(201).json({ type: result.rows[0] });
     } catch (error) {
         console.error('Create document type error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -205,7 +205,7 @@ router.put('/document-types/:id',
         res.json({ type: result.rows[0] });
     } catch (error) {
         console.error('Update document type error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -241,7 +241,7 @@ router.delete('/document-types/:id',
         res.json({ success: true, message: 'Тип удалён' });
     } catch (error) {
         console.error('Delete document type error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -267,7 +267,7 @@ router.get('/document-types/:id/preview-number', authMiddleware, async (req, res
         res.json({ next_number: nextNumber });
     } catch (error) {
         console.error('Preview number error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 

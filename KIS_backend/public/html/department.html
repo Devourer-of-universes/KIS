@@ -3,11 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Мой отдел - ИС</title>
+    <title>Мой отдел - КИС</title>
     <link rel="icon" href="../materials/icons8-отдел-96.png">
     <link rel="stylesheet" type="text/css" href="../styles/main.css">
     <link rel="stylesheet" type="text/css" href="../styles/admin_base.css">
     <link rel="stylesheet" type="text/css" href="../styles/department.css">
+    <link rel="stylesheet" type="text/css" href="../styles/status-badges.css">
 </head>
 <body>
     <div class="left-menu">
@@ -34,7 +35,7 @@
                 <div class="user-dropdown" id="userDropdown">
                     <a href="../html/profile.html" class="dropdown-header"><div class="dropdown-avatar"><img src="../materials/avatar_for_profile.png" alt="avatar" id="dropdownAvatar"></div><div class="dropdown-info"><span class="dropdown-name" id="dropdownName">Загрузка...</span><span class="dropdown-role" id="dropdownRole"></span></div></a>
                     <div class="dropdown-divider"></div>
-                    <a href="../html/settings.html" class="dropdown-item"><img src="../materials/icons8-настройки-96.png" alt="settings"><span>Настройки</span></a>
+                    <a href="../html/profile.html#settings" class="dropdown-item"><img src="../materials/icons8-настройки-96.png" alt="settings"><span>Настройки</span></a>
                     <div class="dropdown-divider"></div>
                     <button class="dropdown-item logout-btn" id="dropdownLogoutBtn"><img src="../materials/icons8-выход-96.png" alt="logout"><span>Выйти</span></button>
                 </div>
@@ -48,63 +49,109 @@
                 <h1 id="deptPageTitle"><img src="../materials/icons8-отдел-96.png" class="ui-icon ui-icon-inline" alt=""> Мой отдел</h1>
                 <p class="department-subtitle" id="deptPageSubtitle">Загрузка...</p>
             </div>
-            <div class="reports-toolbar">
-                <label class="reports-period-label">Период
-                    <select id="deptPeriodSelect" class="reports-select">
-                        <option value="7">7 дней</option>
-                        <option value="30" selected>30 дней</option>
-                        <option value="90">90 дней</option>
-                        <option value="365">365 дней</option>
-                        <option value="custom">Свой период</option>
-                    </select>
-                </label>
-                <label class="reports-period-label" id="deptFromWrap" style="display:none;">С <input type="date" id="deptFromDate" class="reports-input"></label>
-                <label class="reports-period-label" id="deptToWrap" style="display:none;">По <input type="date" id="deptToDate" class="reports-input"></label>
-                <button class="buttonbase" id="deptRefreshBtn"><img src="../materials/icons8-обновить-96.png" class="ui-icon ui-icon-inline" alt=""> Обновить</button>
-                <button class="buttonbase" id="deptExportBtn"><img src="../materials/icons8-загрузить-96.png" class="ui-icon ui-icon-inline" alt=""> Выгрузить</button>
-            </div>
         </header>
 
         <div id="deptAccessDenied" class="dept-state" style="display:none;">
             <h2>Раздел недоступен</h2>
-            <p>Эта страница доступна только руководителям отделов. Если вы руководитель, проверьте, что в структуре организации за вами закреплён отдел.</p>
+            <p>Эта страница доступна только руководителю отдела. Если вы руководитель, проверьте, что в карточке организации вы указаны как руководитель отдела.</p>
             <a href="../html/base.html" class="buttonbase">На главную</a>
         </div>
 
         <div id="deptLoading" class="dept-state">Загрузка данных отдела...</div>
 
         <main class="department-main" id="deptMain" style="display:none;">
-            <section class="metric-cards" id="deptKpis">
-                <div class="metric-card"><span class="metric-value" id="kpiEmployees">—</span><span class="metric-label">Сотрудников</span></div>
-                <div class="metric-card"><span class="metric-value" id="kpiActiveEmployees">—</span><span class="metric-label">Активных</span></div>
-                <div class="metric-card"><span class="metric-value" id="kpiTasksPeriod">—</span><span class="metric-label">Задач за период</span></div>
-                <div class="metric-card"><span class="metric-value" id="kpiTasksOverdue">—</span><span class="metric-label">Просрочено</span></div>
-                <div class="metric-card"><span class="metric-value" id="kpiTasksDone">—</span><span class="metric-label">Завершено за период</span></div>
-                <div class="metric-card"><span class="metric-value" id="kpiDocsPeriod">—</span><span class="metric-label">Документов за период</span></div>
-            </section>
+            <div class="dept-tabs" role="tablist" aria-label="Разделы страницы отдела">
+                <button type="button" class="dept-tab active" data-dept-tab="employees" role="tab" aria-selected="true">Сотрудники</button>
+                <button type="button" class="dept-tab" data-dept-tab="stats" role="tab" aria-selected="false">Статистика</button>
+            </div>
 
-            <section class="reports-charts-grid department-charts">
-                <div class="report-chart-card"><div class="report-chart-title">Задачи по статусам</div><div class="report-chart-wrap"><canvas id="deptChartTasksStatus"></canvas></div></div>
-                <div class="report-chart-card"><div class="report-chart-title">Документы по статусам</div><div class="report-chart-wrap"><canvas id="deptChartDocsStatus"></canvas></div></div>
-                <div class="report-chart-card report-chart-wide"><div class="report-chart-title">Динамика задач</div><div class="report-chart-wrap"><canvas id="deptChartTasksTime"></canvas></div></div>
-                <div class="report-chart-card report-chart-wide"><div class="report-chart-title">Динамика документов</div><div class="report-chart-wrap"><canvas id="deptChartDocsTime"></canvas></div></div>
-            </section>
-
-            <section class="dept-structure-section">
-                <div class="section-header">
-                    <h2><img src="../materials/icons8-иерархия-96.png" class="ui-icon ui-icon-inline" alt=""> Структура отдела</h2>
-                    <div class="structure-main-buttons">
-                        <button class="buttonbase" id="deptCollapseAll"><img src="../materials/icons8-collapse-arrow-96.png" class="ui-icon ui-icon-inline" alt=""> Свернуть все</button>
-                        <button class="buttonbase" id="deptExpandAll"><img src="../materials/icons8-развернуть-96.png" class="ui-icon ui-icon-inline" alt=""> Развернуть все</button>
+            <section class="dept-tab-panel active" id="deptTabEmployees" data-dept-panel="employees">
+                <div class="dept-employees-toolbar">
+                    <div class="dept-view-toggle" aria-label="Вид отображения">
+                        <button type="button" class="dept-view-btn active" data-dept-view="cards">Карточки</button>
+                        <button type="button" class="dept-view-btn" data-dept-view="tree">Дерево</button>
+                    </div>
+                    <div class="dept-employees-actions">
+                        <span class="dept-count" id="deptEmployeesCount"></span>
+                        <div class="structure-main-buttons" id="deptTreeActions" style="display:none;">
+                            <button class="buttonbase" id="deptCollapseAll"><img src="../materials/icons8-collapse-arrow-96.png" class="ui-icon ui-icon-inline" alt=""> Свернуть все</button>
+                            <button class="buttonbase" id="deptExpandAll"><img src="../materials/icons8-развернуть-96.png" class="ui-icon ui-icon-inline" alt=""> Развернуть все</button>
+                        </div>
                     </div>
                 </div>
-                <div class="structure-container"><div class="structure-content" id="deptStructureContent"></div></div>
+
+                <div id="deptEmployeesCards" class="dept-cards-grid"></div>
+
+                <div id="deptEmployeesTree" class="dept-structure-section" style="display:none;">
+                    <div class="structure-container">
+                        <div class="structure-content" id="deptStructureContent"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="dept-tab-panel" id="deptTabStats" data-dept-panel="stats" style="display:none;">
+                <div class="reports-toolbar dept-stats-toolbar">
+                    <label class="reports-period-label">Период
+                        <select id="deptPeriodSelect" class="reports-select">
+                            <option value="7">7 дней</option>
+                            <option value="30" selected>30 дней</option>
+                            <option value="90">90 дней</option>
+                            <option value="365">365 дней</option>
+                            <option value="custom">Свой период</option>
+                        </select>
+                    </label>
+                    <label class="reports-period-label" id="deptFromWrap" style="display:none;">с <input type="date" id="deptFromDate" class="reports-input"></label>
+                    <label class="reports-period-label" id="deptToWrap" style="display:none;">по <input type="date" id="deptToDate" class="reports-input"></label>
+                    <button class="buttonbase" id="deptRefreshBtn"><img src="../materials/icons8-обновить-96.png" class="ui-icon ui-icon-inline" alt=""> Обновить</button>
+                    <button class="buttonbase" id="deptExportBtn"><img src="../materials/icons8-скачать-96.png" class="ui-icon ui-icon-inline" alt=""> Выгрузить</button>
+                </div>
+
+                <section class="dept-kpi-grid" id="deptKpis">
+                    <div class="dept-kpi dept-kpi--staff">
+                        <span class="dept-kpi-icon"><img src="../materials/icons8-контакты-96.png" alt=""></span>
+                        <span class="dept-kpi-value" id="kpiEmployees">-</span>
+                        <span class="dept-kpi-label">Сотрудников</span>
+                    </div>
+                    <div class="dept-kpi dept-kpi--progress">
+                        <span class="dept-kpi-icon"><img src="../materials/icons8-работа-96.png" alt=""></span>
+                        <span class="dept-kpi-value" id="kpiTasksInProgress">-</span>
+                        <span class="dept-kpi-label">Задач в работе</span>
+                    </div>
+                    <div class="dept-kpi dept-kpi--tasks">
+                        <span class="dept-kpi-icon"><img src="../materials/icons8-задачи-96.png" alt=""></span>
+                        <span class="dept-kpi-value" id="kpiTasksPeriod">-</span>
+                        <span class="dept-kpi-label">Задач за период</span>
+                    </div>
+                    <div class="dept-kpi dept-kpi--overdue">
+                        <span class="dept-kpi-icon"><img src="../materials/icons8-время-96.png" alt=""></span>
+                        <span class="dept-kpi-value" id="kpiTasksOverdue">-</span>
+                        <span class="dept-kpi-label">Просрочено</span>
+                    </div>
+                    <div class="dept-kpi dept-kpi--done">
+                        <span class="dept-kpi-icon"><img src="../materials/icons8-галочка-96.png" alt=""></span>
+                        <span class="dept-kpi-value" id="kpiTasksDone">-</span>
+                        <span class="dept-kpi-label">Завершено за период</span>
+                    </div>
+                    <div class="dept-kpi dept-kpi--docs">
+                        <span class="dept-kpi-icon"><img src="../materials/icons8-документы-96.png" alt=""></span>
+                        <span class="dept-kpi-value" id="kpiDocsPeriod">-</span>
+                        <span class="dept-kpi-label">Документов за период</span>
+                    </div>
+                </section>
+
+                <section class="reports-charts-grid department-charts">
+                    <div class="report-chart-card"><div class="report-chart-title">Задачи по статусам</div><div class="report-chart-wrap"><canvas id="deptChartTasksStatus"></canvas></div></div>
+                    <div class="report-chart-card"><div class="report-chart-title">Документы по статусам</div><div class="report-chart-wrap"><canvas id="deptChartDocsStatus"></canvas></div></div>
+                    <div class="report-chart-card report-chart-wide"><div class="report-chart-title">Динамика задач</div><div class="report-chart-wrap"><canvas id="deptChartTasksTime"></canvas></div></div>
+                    <div class="report-chart-card report-chart-wide"><div class="report-chart-title">Динамика документов</div><div class="report-chart-wrap"><canvas id="deptChartDocsTime"></canvas></div></div>
+                </section>
             </section>
         </main>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="../scripts/vendor/chart.umd.min.js"></script>
     <script src="../scripts/main.js"></script>
+    <script src="../scripts/validation.js"></script>
     <script src="../scripts/department.js"></script>
 </body>
 </html>

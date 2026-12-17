@@ -376,7 +376,7 @@ function renderUserSelectorList() {
                         ${user.email ? ` | ${escapeHtml(user.email)}` : ''}
                     </div>
                 </div>
-                <div class="user-badge">${user.role_id === 1 ? 'Админ' : 'Пользователь'}</div>
+                <div class="user-badge">${user.role_id === 1 ? 'Администратор' : 'Пользователь'}</div>
             </div>
         `;
     }).join('');

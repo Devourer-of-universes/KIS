@@ -99,6 +99,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
         const token = localStorage.getItem('token');
         if (!token) {
+            try { localStorage.setItem('kis_admin_init_error', 'no token on admin init'); } catch(e) {}
             window.location.href = '/html/login.html';
             return;
         }
@@ -175,6 +176,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         
     } catch (error) {
         console.error('Admin page error:', error);
+        try { localStorage.setItem('kis_admin_init_error', String(error && (error.stack || error.message || error))); } catch(e) {}
         window.location.href = '/html/login.html';
     }
 });
@@ -860,7 +862,7 @@ let isLoadingHistory = false;
             <!-- ВИЗИТНАЯ КАРТОЧКА -->
             <div class="user-visit-card">
                 <div class="user-card-header">
-                    <div class="user-card-avatar">
+                    <div class="user-card-avatar" role="button" tabindex="0" onclick="window.openUserProfileModal&&window.openUserProfileModal(${Number(user.id) || 0})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openUserProfileModal&&window.openUserProfileModal(${Number(user.id) || 0});}" title="Открыть профиль" style="cursor:pointer;">
                         <img src="${user.avatar_uri || '../materials/avatar_for_profile.png'}" alt="Аватар">
                         <div class="user-card-status status-${user.status === 'active' ? 'active' : 'inactive'}"></div>
                     </div>
@@ -2018,10 +2020,13 @@ function searchUsers() {
 
 // Экранирование HTML
 function escapeHtml(text) {
-    if (!text) return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    if (text === null || text === undefined) return '';
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 // Обновление роли пользователя
@@ -2736,9 +2741,9 @@ function renderStructureTree(departments, unassignedEmployees = []) {
                         </div>
                         <div class="structure-group-actionbuttons">
                             <button class="btn-icon buttonbase" onclick="openAddDepartmentModal(${dept.id})" title="Добавить подразделение"><img src="../materials/icons8-добавить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
-                            <button class="btn-icon buttonbase" onclick="openEditDepartmentModal(${dept.id}, '${escapeHtml(dept.name)}')" title="Редактировать"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""></button>
-                            <button class="btn-icon buttonbase" onclick="deleteDepartment(${dept.id}, '${escapeHtml(dept.name)}')" title="Удалить" style="color:#dc3545;"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
-                            <button class="btn-icon buttonbase" onclick="openManagePostsModal(${dept.id}, '${escapeHtml(dept.name)}')" title="Управление должностями"><img src="../materials/icons8-отдел-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                            <button class="btn-icon buttonbase" onclick="openEditDepartmentModal(${dept.id}, ${escapeHtml(JSON.stringify(dept.name || ''))})" title="Редактировать"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                            <button class="btn-icon buttonbase" onclick="deleteDepartment(${dept.id}, ${escapeHtml(JSON.stringify(dept.name || ''))})" title="Удалить" style="color:#dc3545;"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                            <button class="btn-icon buttonbase" onclick="openManagePostsModal(${dept.id}, ${escapeHtml(JSON.stringify(dept.name || ''))})" title="Управление должностями"><img src="../materials/icons8-отдел-96.png" class="ui-icon ui-icon-inline" alt=""></button>
                         </div>
                     </div>
             `;
@@ -2799,8 +2804,8 @@ function renderStructureTree(departments, unassignedEmployees = []) {
             html += `
                 <li class="structure-employee-item">
                     <div class="employee-card">
-                        <div class="employee-avatar">
-                            <img src="${emp.avatar_uri || '../materials/avatar_for_profile.png'}" alt="Аватар">
+                        <div class="employee-avatar" role="button" tabindex="0" onclick="window.openUserProfileModal&&window.openUserProfileModal(${Number(emp.id) || 0})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openUserProfileModal&&window.openUserProfileModal(${Number(emp.id) || 0});}" title="Открыть профиль" style="cursor:pointer;">
+                            <img src="${escapeHtml(safeAssetUrl(emp.avatar_uri, '../materials/avatar_for_profile.png'))}" alt="Аватар">
                         </div>
                         <div class="employee-info">
                             <h4 class="structure-employe-post">${escapeHtml(emp.post_name || '—')}</h4>
@@ -2835,62 +2840,66 @@ function renderStructureTree(departments, unassignedEmployees = []) {
 // Рендер дочерних подразделений (рекурсия)
 function renderSubtree(children) {
     let html = '<ul class="structure-group">';
-    
+
     for (const child of children) {
         const hasChildren = child.children && child.children.length > 0;
-        const hasEmployees = child.employees && child.employees.length > 0;
-        
-        // Корневое подразделение — только на верхнем уровне, в дочерних эта проверка не нужна,
-        // но оставим для единообразия
+        const regularEmployees = (child.employees || []).filter(emp => emp.id !== child.manager_id);
         const isRootDepartment = !child.parent_department_id;
         const rootClass = isRootDepartment ? 'root-department' : '';
-        
+
         html += `
             <li class="structure-group-item ${rootClass}" data-dept-id="${child.id}">
                 <div class="group-header">
-                    <button class="toggle-btn" onclick="toggleDepartmentNode(${dept.id})">
+                    <button class="toggle-btn" onclick="toggleDepartmentNode(${child.id})">
                         <span class="toggle-icon">▼</span>
                     </button>
                     <div class="group-info">
-                        <h3 class="structure-group-name">${escapeHtml(dept.name)}</h3>
-                        <span class="structure-group-number-employe">${dept.employees.length} сотрудников</span>
+                        <h3 class="structure-group-name">${escapeHtml(child.name || '')}</h3>
+                        <span class="structure-group-number-employe">${(child.employees || []).length} сотрудников</span>
                     </div>
                     <div class="group-manager">
-                        <h4 class="structure-employe-post manager-post">Руководитель</h4>
-                        <h5 class="structure-employe-role manager-role">—</h5>
-                        <h5 class="structure-employe-person manager-name">—</h5>
+                        ${child.manager ? `
+                            <h4 class="structure-employe-post manager-post">${escapeHtml(child.manager.post_name || '—')}</h4>
+                            <h5 class="structure-employe-role manager-role">${escapeHtml(child.manager.role_name || '—')}</h5>
+                            <h5 class="structure-employe-person manager-name">${escapeHtml(child.manager.surname || '')} ${escapeHtml(child.manager.name || '')}</h5>
+                            <span class="structure-employe-status manager-status status-${child.manager.status === 'active' ? 'active' : 'inactive'}">
+                                ${child.manager.status === 'active' ? 'Активен' : 'Неактивен'}
+                            </span>
+                        ` : `
+                            <h4 class="structure-employe-post manager-post">—</h4>
+                            <h5 class="structure-employe-role manager-role">—</h5>
+                            <h5 class="structure-employe-person manager-name">Не назначен</h5>
+                            <span class="structure-employe-status manager-status status-inactive">—</span>
+                        `}
                     </div>
                     <div class="structure-group-actionbuttons">
-                        <button class="btn-icon buttonbase" onclick="openAddDepartmentModal(${dept.id})" title="Добавить подразделение"><img src="../materials/icons8-добавить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
-                        <button class="btn-icon buttonbase" onclick="openEditDepartmentModal(${dept.id}, '${escapeHtml(dept.name)}')" title="Редактировать"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""></button>
-                        <button class="btn-icon buttonbase" onclick="deleteDepartment(${dept.id}, '${escapeHtml(dept.name)}')" title="Удалить" style="color:#dc3545;"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
-                        <button class="btn-icon buttonbase" onclick="openManagePostsModal(${dept.id}, '${escapeHtml(dept.name)}')" title="Управление должностями"><img src="../materials/icons8-отдел-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                        <button class="btn-icon buttonbase" onclick="openAddDepartmentModal(${child.id})" title="Добавить подразделение"><img src="../materials/icons8-добавить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                        <button class="btn-icon buttonbase" onclick="openEditDepartmentModal(${child.id}, ${escapeHtml(JSON.stringify(child.name || ''))})" title="Редактировать"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                        <button class="btn-icon buttonbase" onclick="deleteDepartment(${child.id}, ${escapeHtml(JSON.stringify(child.name || ''))})" title="Удалить" style="color:#dc3545;"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                        <button class="btn-icon buttonbase" onclick="openManagePostsModal(${child.id}, ${escapeHtml(JSON.stringify(child.name || ''))})" title="Управление должностями"><img src="../materials/icons8-отдел-96.png" class="ui-icon ui-icon-inline" alt=""></button>
                     </div>
                 </div>
         `;
-        
-        // Сотрудники (исключая руководителя)
-        const regularEmployees = dept.employees.filter(emp => emp.id !== dept.manager_id);
 
         if (regularEmployees.length > 0) {
-            html += `<ul class="structure-employees" id="employees-${dept.id}">`;
+            html += `<ul class="structure-employees" id="employees-${child.id}">`;
             for (const emp of regularEmployees) {
                 html += `
                     <li class="structure-employee-item">
                         <div class="employee-card">
-                            <div class="employee-avatar">
-                                <img src="${emp.avatar_uri || '../materials/avatar_for_profile.png'}" alt="Аватар">
+                            <div class="employee-avatar" role="button" tabindex="0" onclick="window.openUserProfileModal&&window.openUserProfileModal(${Number(emp.id) || 0})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openUserProfileModal&&window.openUserProfileModal(${Number(emp.id) || 0});}" title="Открыть профиль" style="cursor:pointer;">
+                                <img src="${escapeHtml(safeAssetUrl(emp.avatar_uri, '../materials/avatar_for_profile.png'))}" alt="Аватар">
                             </div>
                             <div class="employee-info">
                                 <h4 class="structure-employe-post">${escapeHtml(emp.post_name || '—')}</h4>
-                                <h5 class="structure-employe-role">${escapeHtml(emp.surname)} ${escapeHtml(emp.name)}</h5>
+                                <h5 class="structure-employe-role">${escapeHtml(emp.surname || '')} ${escapeHtml(emp.name || '')}</h5>
                                 <h5 class="structure-employe-person">${escapeHtml(emp.patronymic || '')}</h5>
                                 <span class="structure-employe-status status-${emp.status === 'active' ? 'active' : 'inactive'}">
                                     ${emp.status === 'active' ? 'Активен' : 'Неактивен'}
                                 </span>
                             </div>
                             <div class="employee-actions">
-                                <button class="btn-icon buttonbase" onclick="openMoveEmployeeModal(${emp.id}, ${dept.id})" title="Переместить"><img src="../materials/icons8-перемещение-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                                <button class="btn-icon buttonbase" onclick="openMoveEmployeeModal(${emp.id}, ${child.id})" title="Переместить"><img src="../materials/icons8-перемещение-96.png" class="ui-icon ui-icon-inline" alt=""></button>
                                 <button class="btn-icon buttonbase" onclick="openEditEmployeeModal(${emp.id})" title="Редактировать"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""></button>
                             </div>
                         </div>
@@ -2899,21 +2908,20 @@ function renderSubtree(children) {
             }
             html += `</ul>`;
         }
-        
+
         if (hasChildren) {
-            html += `<div class="structure-subgroups" id="subdepartments-${dept.id}">`;
-            html += renderSubtree(dept.children);
+            html += `<div class="structure-subgroups" id="subdepartments-${child.id}">`;
+            html += renderSubtree(child.children);
             html += `</div>`;
         }
-        
+
         html += `</li>`;
     }
-    
+
     html += `</ul>`;
     return html;
 }
 
-// Сворачивание/разворачивание
 function toggleDepartmentNode(deptId) {
     const subdepts = document.getElementById(`subdepartments-${deptId}`);
     const employees = document.getElementById(`employees-${deptId}`);

@@ -1,6 +1,16 @@
 let currentFolderId = null; // null = корень
 let currentPath = []; // [{ id, name }]
 
+// Только http(s) и локальные пути — защита inline-атрибутов от инъекций
+function safeAssetUrl(value, fallback = '') {
+    if (typeof value !== 'string') return fallback;
+    const url = value.trim();
+    if (!url || /[\u0000-\u001f]/.test(url)) return fallback;
+    if (/^https?:\/\//i.test(url)) return url;
+    if (/^(\.\.?\/|\/)[^\\]*$/.test(url) && !url.includes('\\')) return url;
+    return fallback;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     loadFolder();
     loadStats();
@@ -64,9 +74,12 @@ filesContainer.addEventListener('drop', (e) => {
 });
 
 // 2. Обработчик кнопки "Загрузить файл"
-document.getElementById('fileUploadBtn').onclick = () => {
-    document.getElementById('fileUploadInput').click();
-};
+const uploadFileBtn = document.getElementById('uploadFileBtn');
+if (uploadFileBtn) {
+    uploadFileBtn.onclick = () => {
+        document.getElementById('fileUploadInput').click();
+    };
+}
 
 document.getElementById('fileUploadInput').onchange = (e) => {
     const files = Array.from(e.target.files);
@@ -192,7 +205,7 @@ function renderBreadcrumbs() {
     
     currentPath.forEach((p, idx) => {
         html += ` <span style="color:var(--c_surf_txt)">/</span> `;
-        html += `<span class="crumb ${idx === currentPath.length - 1 ? 'active' : ''}" onclick="openFolder(${p.id}, '${escapeHtml(p.name)}')">${escapeHtml(p.name)}</span>`;
+        html += `<span class="crumb ${idx === currentPath.length - 1 ? 'active' : ''}" onclick="openFolder(${p.id}, ${escapeHtml(JSON.stringify(p.name))})">${escapeHtml(p.name)}</span>`;
     });
     
     container.innerHTML = html;
@@ -226,8 +239,8 @@ function renderBreadcrumbs() {
                     <td>—</td>
                     <td>${new Date(f.created_at).toLocaleDateString('ru-RU')}</td>
                     <td>
-                        <button class="btn-icon" onclick="event.stopPropagation(); window.open('${f.file_uri}', '_blank')" title="Скачать" style="color: var(--c_acc);"><img src="../materials/icons8-скачать-96.png" class="ui-icon ui-icon-inline" alt=""></button>
-                        <button class="btn-icon" onclick="event.stopPropagation(); deleteFolder(${f.id})" title="Удалить" style="color: #dc3545;"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                        <button class="btn-icon download-icon" onclick="event.stopPropagation(); window.open(${escapeHtml(JSON.stringify(safeAssetUrl(f.file_uri)))}, '_blank', 'noopener,noreferrer')" title="Скачать"><img src="../materials/icons8-скачать-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                        <button class="btn-icon delete-icon" onclick="event.stopPropagation(); deleteFolder(${f.id})" title="Удалить"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
                     </td>
                 `;
                 tr.onclick = () => openFolder(f.id, f.name);
@@ -255,8 +268,8 @@ function renderBreadcrumbs() {
                     <td>${formatSize(f.file_size)}</td>
                     <td>${new Date(f.created_at).toLocaleDateString('ru-RU')}</td>
                     <td>
-                        <button class="btn-icon" onclick="event.stopPropagation(); window.open('${f.file_uri}', '_blank')" title="Скачать" style="color: var(--c_acc);"><img src="../materials/icons8-скачать-96.png" class="ui-icon ui-icon-inline" alt=""></button>
-                        <button class="btn-icon" onclick="event.stopPropagation(); deleteFile(${f.id})" title="Удалить" style="color: #dc3545;"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                        <button class="btn-icon download-icon" onclick="event.stopPropagation(); window.open(${escapeHtml(JSON.stringify(safeAssetUrl(f.file_uri)))}, '_blank', 'noopener,noreferrer')" title="Скачать"><img src="../materials/icons8-скачать-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                        <button class="btn-icon delete-icon" onclick="event.stopPropagation(); deleteFile(${f.id})" title="Удалить"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
                     </td>
                 `;
                 tr.ondragstart = (e) => handleDragStart(e, f.id, 'file');
@@ -486,8 +499,11 @@ function showToast(message, type = 'info') {
     setTimeout(() => toast.remove(), 3000);
 }
 function escapeHtml(text) {
-    if (!text) return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    if (text === null || text === undefined) return '';
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }

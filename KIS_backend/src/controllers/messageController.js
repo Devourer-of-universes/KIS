@@ -85,6 +85,39 @@ const reportMessage = async (req, res) => {
     }
 };
 
+// Получение закреплённых сообщений чата
+const getPinnedMessages = async (req, res) => {
+    try {
+        const limit = Math.min(parseInt(req.query.limit) || 50, 100);
+        const messages = await Message.getPinnedMessages(parseInt(req.params.id), req.userId, limit);
+        res.json({ messages });
+    } catch (error) {
+        console.error('Get pinned messages error:', error);
+        if (error.message === 'Access denied') {
+            return res.status(403).json({ error: 'Нет доступа к этому чату' });
+        }
+        res.status(500).json({ error: 'Ошибка получения закреплённых сообщений' });
+    }
+};
+
+// Закрепление/открепление сообщения (доступно каждому участнику чата)
+const setMessagePinned = async (req, res) => {
+    try {
+        const isPinned = req.body?.isPinned !== false && req.method !== 'DELETE';
+        const message = await Message.setPinned(parseInt(req.params.id), req.userId, isPinned);
+
+        if (!message) {
+            return res.status(404).json({ error: 'Сообщение не найдено или у вас нет доступа к чату' });
+        }
+
+        req.app.locals.broadcastChatPin?.(message, req.userId);
+        res.json({ success: true, message });
+    } catch (error) {
+        console.error('Pin message error:', error);
+        res.status(500).json({ error: 'Ошибка изменения закрепления' });
+    }
+};
+
 // Поиск сообщений
 const searchMessages = async (req, res) => {
     try {
@@ -108,5 +141,7 @@ module.exports = {
     editMessage,
     deleteMessage,
     reportMessage,
+    getPinnedMessages,
+    setMessagePinned,
     searchMessages
 };

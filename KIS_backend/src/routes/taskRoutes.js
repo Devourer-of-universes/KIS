@@ -2,6 +2,15 @@ const express = require('express');
 const router = express.Router();
 const { authMiddleware } = require('../middleware/auth');
 const { query, transaction } = require('../config/database');
+const { isSuperAdminRequester, isSuperAdminId } = require('../utils/userVisibility');
+const {
+    ValidationError,
+    validateDateOrder,
+    parseDateRange,
+    safePagination,
+    validateProgress,
+    handleValidation
+} = require('../utils/validation');
 
 // ========== ПОЛУЧЕНИЕ ЗАДАЧ ==========
 
@@ -36,14 +45,16 @@ router.get('/tasks', authMiddleware, async (req, res) => {
             paramIndex += statuses.length;
         }
         
+        const pagination = safePagination(limit, offset);
         sql += ` ORDER BY t.created_at DESC LIMIT $${paramIndex++} OFFSET $${paramIndex++}`;
-        params.push(parseInt(limit), parseInt(offset));
-        
+        params.push(pagination.limit, pagination.offset);
+
         const result = await query(sql, params);
         res.json({ tasks: result.rows });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Get tasks error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // =====================================================
@@ -71,15 +82,16 @@ router.get('/task/userscard', authMiddleware, async (req, res) => {
         const result = await query(
             `SELECT id, surname, name, patronymic, username, avatar_uri 
              FROM users 
-             WHERE id = ANY($1::int[]) AND deleted_at IS NULL`,
-            [limitedIds]
+             WHERE id = ANY($1::int[]) AND deleted_at IS NULL
+               AND (is_super_admin = false OR id = $2)`,
+            [limitedIds, req.userId]
         );
         
         console.log('👥 Users found:', result.rows.length);
         res.json({ users: result.rows });
     } catch (error) {
         console.error('Get task users error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Получение задачи по ID
@@ -117,7 +129,7 @@ router.get('/tasks/:id', authMiddleware, async (req, res) => {
         res.json({ task });
     } catch (error) {
         console.error('Get task error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -134,12 +146,21 @@ router.post('/tasks', authMiddleware, async (req, res) => {
         if (!title || title.trim() === '') {
             return res.status(400).json({ error: 'Укажите название задачи' });
         }
-        
+        if (title.trim().length > 200) {
+            return res.status(400).json({ error: 'Название задачи слишком длинное' });
+        }
+
+        const { start, end } = validateDateOrder(startDate, dueDate);
         const validPriority = ['low', 'medium', 'high', 'critical'].includes(priority) ? priority : 'medium';
-        
+
+        // Системный администратор невидим и не может быть исполнителем.
+        if (assignedTo && !isSuperAdminRequester(req) && await isSuperAdminId(assignedTo)) {
+            return res.status(400).json({ error: 'Исполнитель не найден' });
+        }
+
         // Преобразуем customFields в JSON
         const customFieldsJson = customFields || {};
-        
+
         const result = await query(`
             INSERT INTO tasks (
                 title, description, created_by, assigned_to, department_id, 
@@ -150,14 +171,15 @@ router.post('/tasks', authMiddleware, async (req, res) => {
             RETURNING *
         `, [
             title.trim(), description, userId, assignedTo || null, departmentId || null,
-            startDate || null, dueDate || null, validPriority, tags || [],
+            start, end, validPriority, tags || [],
             customFieldsJson, templateId || null
         ]);
-        
+
         res.status(201).json({ task: result.rows[0] });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Create task error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Обновление задачи
@@ -170,29 +192,61 @@ router.put('/tasks/:id', authMiddleware, async (req, res) => {
             customFields  // ← добавляем
         } = req.body;
         
+        const allowedStatuses = ['pending', 'in_progress', 'completed', 'cancelled'];
+        if (status !== undefined && !allowedStatuses.includes(status)) {
+            return res.status(400).json({ error: 'Недопустимый статус задачи' });
+        }
+        if (priority !== undefined && !['low', 'medium', 'high', 'critical'].includes(priority)) {
+            return res.status(400).json({ error: 'Недопустимый приоритет задачи' });
+        }
+        const safeProgress = progress === undefined ? undefined : validateProgress(progress);
+        if (title !== undefined && String(title).trim().length > 200) {
+            return res.status(400).json({ error: 'Название задачи слишком длинное' });
+        }
+
+        const current = await query(`SELECT start_date, due_date FROM tasks WHERE id = $1`, [id]);
+        if (current.rows.length === 0) {
+            return res.status(404).json({ error: 'Задача не найдена' });
+        }
+        const { start, end } = validateDateOrder(
+            startDate !== undefined ? startDate : current.rows[0].start_date,
+            dueDate !== undefined ? dueDate : current.rows[0].due_date
+        );
+
         const updates = [];
         const values = [];
         let idx = 1;
-        
+
+        if (assignedTo !== undefined && assignedTo !== null && assignedTo !== '' &&
+            !isSuperAdminRequester(req) && await isSuperAdminId(assignedTo)) {
+            return res.status(400).json({ error: 'Исполнитель не найден' });
+        }
+
         if (title !== undefined) { updates.push(`title = $${idx++}`); values.push(title); }
         if (description !== undefined) { updates.push(`description = $${idx++}`); values.push(description); }
         if (assignedTo !== undefined) { updates.push(`assigned_to = $${idx++}`); values.push(assignedTo); }
         if (departmentId !== undefined) { updates.push(`department_id = $${idx++}`); values.push(departmentId); }
-        if (startDate !== undefined) { updates.push(`start_date = $${idx++}`); values.push(startDate); }
-        if (dueDate !== undefined) { updates.push(`due_date = $${idx++}`); values.push(dueDate); }
+        if (startDate !== undefined) { updates.push(`start_date = $${idx++}`); values.push(start); }
+        if (dueDate !== undefined) { updates.push(`due_date = $${idx++}`); values.push(end); }
         if (priority !== undefined) { updates.push(`priority = $${idx++}`); values.push(priority); }
         if (status !== undefined) { updates.push(`status = $${idx++}`); values.push(status); }
-        if (progress !== undefined) { updates.push(`progress = $${idx++}`); values.push(progress); }
         if (tags !== undefined) { updates.push(`tags = $${idx++}`); values.push(tags); }
         if (customFields !== undefined) { 
             updates.push(`custom_fields = $${idx++}`); 
             values.push(customFields); 
         }
         
+        const effectiveProgress = status === 'completed' ? 100 : safeProgress;
+        if (effectiveProgress !== undefined) {
+            updates.push(`progress = $${idx++}`);
+            values.push(effectiveProgress);
+        }
         if (status === 'completed') {
             updates.push(`completed_at = CURRENT_TIMESTAMP`);
+        } else if (status !== undefined && status !== 'cancelled') {
+            updates.push(`completed_at = NULL`);
         }
-        
+
         updates.push(`updated_at = CURRENT_TIMESTAMP`);
         values.push(id);
         
@@ -206,8 +260,9 @@ router.put('/tasks/:id', authMiddleware, async (req, res) => {
         
         res.json({ task: result.rows[0] });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Update task error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -230,7 +285,7 @@ router.delete('/tasks/:id', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Delete task error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -279,7 +334,7 @@ router.post('/tasks/:id/comments', authMiddleware, async (req, res) => {
         res.status(201).json({ comment });
     } catch (error) {
         console.error('Add comment error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -305,7 +360,7 @@ router.get('/tasks/:id/comments', authMiddleware, async (req, res) => {
         res.json({ comments });
     } catch (error) {
         console.error('Get comments error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -316,7 +371,12 @@ router.get('/calendar/events', authMiddleware, async (req, res) => {
     try {
         const userId = req.userId;
         const { start, end } = req.query;
-        
+        // Явно заданный диапазон проверяем: несуществующие даты и start > end — ошибка,
+        // а не пустой календарь или SQL-исключение.
+        const range = (start || end)
+            ? parseDateRange(start, end, { maxSpanDays: 366, allowFuture: true })
+            : null;
+
         let sql = `
             SELECT 
                 t.id,
@@ -362,8 +422,9 @@ router.get('/calendar/events', authMiddleware, async (req, res) => {
         
         res.json({ events });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Get calendar events error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 

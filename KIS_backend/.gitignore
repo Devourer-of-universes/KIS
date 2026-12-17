@@ -1,0 +1,8 @@
+.env
+.env.*
+backups/
+uploads/
+node_modules/
+npm-debug.log*
+*.log
+tmp_*.js

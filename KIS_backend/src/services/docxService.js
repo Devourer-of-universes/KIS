@@ -3,6 +3,7 @@ const path = require('path');
 const PizZip = require('pizzip');
 const Docxtemplater = require('docxtemplater');
 const mammoth = require('mammoth');
+const { sanitizeDocValues, sanitizeHtmlBasic } = require('../utils/inputSafety');
 
 /**
  * Извлечь все плейсхолдеры вида {Имя} или {Имя.Подполе} из .docx
@@ -82,7 +83,7 @@ async function docxToHtml(filePath) {
     try {
         const result = await mammoth.convertToHtml({ path: filePath });
         return {
-            html: result.value,
+            html: sanitizeHtmlBasic(result.value),
             messages: result.messages
         };
     } catch (error) {
@@ -108,7 +109,7 @@ async function generateDocx(templatePath, data, outputPath) {
             nullGetter: () => '' // пустая строка вместо undefined
         });
         
-        doc.render(data);
+        doc.render(sanitizeDocValues(data));
         
         const buf = doc.getZip().generate({ 
             type: 'nodebuffer',

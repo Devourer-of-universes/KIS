@@ -8,6 +8,8 @@
     <link rel="stylesheet" type="text/css" href="../styles/main.css" >
     <link rel="stylesheet" type="text/css" href="../styles/base.css" >
     <link rel="stylesheet" type="text/css" href="../styles/admin_base.css" >
+    <link rel="stylesheet" type="text/css" href="../styles/templates.css" >
+    <link rel="stylesheet" type="text/css" href="../styles/status-badges.css" >
 
 </head>
 <body>
@@ -79,7 +81,7 @@
                         </div>
                     </a>
                     <div class="dropdown-divider"></div>
-                    <a href="../html/settings.html" class="dropdown-item">
+                    <a href="../html/profile.html#settings" class="dropdown-item">
                         <img src="../materials/icons8-настройки-96.png" alt="settings">
                         <span>Настройки</span>
                     </a>
@@ -113,6 +115,9 @@
                                 <div class="icon-tooltip" id="top-menu-btn-docs-archive" data-tooltip="Архив документов">
                                     <img src="../materials/icons8-архив-96.png" alt="Архив" class="instrument-icon">
                                 </div>
+                                <div class="icon-tooltip" id="top-menu-btn-templates" data-tooltip="Шаблоны документов">
+                                    <img src="../materials/icons8-шаблон-64.png" alt="Шаблоны" class="instrument-icon">
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -142,6 +147,9 @@
                                 <div class="search-box">
                                     <input type="text" id="recentDocsSearch" placeholder="Поиск..." class="search-input" onkeyup="filterDocuments('recent')">
                                 </div>
+                                <button type="button" class="buttonbase buttonbase-secondary adv-search-toggle" id="recentDocsAdvBtn" aria-expanded="false" onclick="toggleAdvancedSearch('recentDocs')">
+                                    <img src="../materials/icons8-фильтр-96.png" class="ui-icon ui-icon-sm" alt=""> Расширенный поиск
+                                </button>
                                 <button class="buttonbase" onclick="openDocumentCreate()">+ Создать документ</button>
                                 <button class="sec-btn-close">
                                     <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
@@ -159,6 +167,14 @@
                                         <th data-sort="created_at" onclick="sortDocuments('recent', 'created_at')">Создан <span class="sort-icon"></span></th>
                                         <th data-sort="updated_at" onclick="sortDocuments('recent', 'updated_at')">Обновлён <span class="sort-icon"></span></th>
                                     </tr>
+                                    <tr class="adv-filter-row" id="recentDocsAdvRow" style="display:none">
+                                        <th data-adv-field="reg_number"></th>
+                                        <th data-adv-field="title"></th>
+                                        <th data-adv-field="document_type_name"></th>
+                                        <th data-adv-field="status"></th>
+                                        <th data-adv-field="created_at"></th>
+                                        <th data-adv-field="updated_at"></th>
+                                    </tr>
                                 </thead>
                                 <tbody id="recentDocsBody">
                                     <tr><td colspan="6" class="loading-row">Загрузка...</td></tr>
@@ -171,9 +187,17 @@
                     <div class="base-sec-dw-container">
                         <div class="section-header">
                             <h2><img src="../materials/icons8-работа-96.png" class="ui-icon ui-icon-inline" alt=""> Документы в работе</h2>
-                            <button class="sec-btn-close">
-                                <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
-                            </button>
+                            <div class="table-controls">
+                                <div class="search-box">
+                                    <input type="text" id="atWorkDocsSearch" placeholder="Поиск..." class="search-input" onkeyup="filterDocuments('at-work')">
+                                </div>
+                                <button type="button" class="buttonbase buttonbase-secondary adv-search-toggle" id="atWorkDocsAdvBtn" aria-expanded="false" onclick="toggleAdvancedSearch('atWorkDocs')">
+                                    <img src="../materials/icons8-фильтр-96.png" class="ui-icon ui-icon-sm" alt=""> Расширенный поиск
+                                </button>
+                                <button class="sec-btn-close">
+                                    <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
+                                </button>
+                            </div>
                         </div>
                         <div class="table-wrapper">
                             <table class="documents-table">
@@ -186,6 +210,14 @@
                                         <th data-sort="created_at" onclick="sortDocuments('at-work', 'created_at')">Создан <span class="sort-icon"></span></th>
                                         <th data-sort="updated_at" onclick="sortDocuments('at-work', 'updated_at')">Обновлён <span class="sort-icon"></span></th>
                                     </tr>
+                                    <tr class="adv-filter-row" id="atWorkDocsAdvRow" style="display:none">
+                                        <th data-adv-field="reg_number"></th>
+                                        <th data-adv-field="title"></th>
+                                        <th data-adv-field="document_type_name"></th>
+                                        <th data-adv-field="status"></th>
+                                        <th data-adv-field="created_at"></th>
+                                        <th data-adv-field="updated_at"></th>
+                                    </tr>
                                 </thead>
                                 <tbody id="atWorkDocsBody">
                                     <tr><td colspan="6" class="loading-row">Загрузка...</td></tr>
@@ -196,11 +228,9 @@
                 </section>
                 <section class="base-section" id="base-section-doc-new">
                     <div class="base-sec-modal">
-                        <div class="modal-content" style="max-width: 1000px; width: 90%; max-height: 90vh;">
-                            <div class="modal-body">
-                                <div id="docCreateContainer">
-                                    <div class="loading-templates">Загрузка типов документов...</div>
-                                </div>
+                        <div class="modal-content type-selector-modal">
+                            <div id="docCreateContainer">
+                                <div class="loading-templates">Загрузка типов документов...</div>
                             </div>
                         </div>
                     </div>
@@ -213,6 +243,9 @@
                                 <div class="search-box">
                                     <input type="text" id="archiveDocsSearch" placeholder="Поиск..." class="search-input" onkeyup="filterDocuments('archive')">
                                 </div>
+                                <button type="button" class="buttonbase buttonbase-secondary adv-search-toggle" id="archiveDocsAdvBtn" aria-expanded="false" onclick="toggleAdvancedSearch('archiveDocs')">
+                                    <img src="../materials/icons8-фильтр-96.png" class="ui-icon ui-icon-sm" alt=""> Расширенный поиск
+                                </button>
                                 <button class="sec-btn-close">
                                     <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
                                 </button>
@@ -228,6 +261,14 @@
                                         <th data-sort="status" onclick="sortDocuments('archive', 'status')">Статус <span class="sort-icon"></span></th>
                                         <th data-sort="created_at" onclick="sortDocuments('archive', 'created_at')">Создан <span class="sort-icon"></span></th>
                                         <th data-sort="updated_at" onclick="sortDocuments('archive', 'updated_at')">Обновлён <span class="sort-icon"></span></th>
+                                    </tr>
+                                    <tr class="adv-filter-row" id="archiveDocsAdvRow" style="display:none">
+                                        <th data-adv-field="reg_number"></th>
+                                        <th data-adv-field="title"></th>
+                                        <th data-adv-field="document_type_name"></th>
+                                        <th data-adv-field="status"></th>
+                                        <th data-adv-field="created_at"></th>
+                                        <th data-adv-field="updated_at"></th>
                                     </tr>
                                 </thead>
                                 <tbody id="archiveDocsBody">
@@ -429,6 +470,27 @@
                         </div>
                     </div>
                 </section>
+                <!-- Шаблоны документов -->
+                <section class="base-section" id="base-section-templates" data-template-kinds="document">
+                    <div class="templates-manager-container">
+                        <div class="templates-manager-header">
+                            <h2><img src="../materials/icons8-шаблон-64.png" class="ui-icon ui-icon-inline" alt=""> Шаблоны документов</h2>
+                            <div class="templates-manager-actions">
+                                <button class="buttonbase" id="createNewTemplateBtn">+ Создать шаблон</button>
+                            </div>
+                        </div>
+                        <div class="template-scope-tabs" id="templatesScopeTabs" role="tablist" aria-label="Видимость шаблонов">
+                            <button type="button" class="template-scope-tab active" data-scope="all" role="tab" aria-selected="true"><img src="../materials/icons8-шаблон-64.png" class="ui-icon ui-icon-inline" alt=""> Все</button>
+                            <button type="button" class="template-scope-tab" data-scope="personal" role="tab" aria-selected="false"><img src="../materials/icons8-тестовый-аккаунт-80.png" class="ui-icon ui-icon-inline" alt=""> Личные</button>
+                            <button type="button" class="template-scope-tab" data-scope="department" role="tab" aria-selected="false"><img src="../materials/icons8-отдел-96.png" class="ui-icon ui-icon-inline" alt=""> Отдела</button>
+                            <button type="button" class="template-scope-tab" data-scope="company" role="tab" aria-selected="false"><img src="../materials/icons8-поделиться-96.png" class="ui-icon ui-icon-inline" alt=""> Общие</button>
+                            <button type="button" class="template-scope-tab" data-scope="restricted" role="tab" aria-selected="false"><img src="../materials/icons8-замок-96.png" class="ui-icon ui-icon-inline" alt=""> Ограниченные</button>
+                        </div>
+                        <div class="templates-grid-container" id="templatesGridContainer">
+                            <div class="loading-templates">Загрузка шаблонов...</div>
+                        </div>
+                    </div>
+                </section>
                 <!-- Универсальная модалка подтверждения -->
                 <div id="confirmModal" class="modal-overlay">
                     <div class="modal-content" style="max-width: 400px;">
@@ -450,11 +512,13 @@
     </div>
     
     
+        <script src="../scripts/table-advanced-search.js"></script>
     <script src="../scripts/document-api.js"></script>
     <script src="../scripts/document-create.js"></script>
     <script src="../scripts/document-view.js"></script>
 
     <script src="../scripts/document.js"></script>
+    <script src="../scripts/templates-collection.js"></script>
     <script src="../scripts/main.js"></script>
 </body>
 <script src="/scripts/api.js"></script>

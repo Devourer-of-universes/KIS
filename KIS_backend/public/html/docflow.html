@@ -8,6 +8,8 @@
     <link rel="stylesheet" type="text/css" href="../styles/main.css">
     <link rel="stylesheet" type="text/css" href="../styles/admin_base.css">
     <link rel="stylesheet" type="text/css" href="../styles/base.css">
+    <link rel="stylesheet" type="text/css" href="../styles/templates.css">
+    <link rel="stylesheet" type="text/css" href="../styles/status-badges.css">
 </head>
 <body>
     <div class="left-menu">
@@ -34,7 +36,7 @@
                 <div class="user-dropdown" id="userDropdown">
                     <a href="../html/profile.html" class="dropdown-header"><div class="dropdown-avatar"><img src="../materials/avatar_for_profile.png" alt="avatar" id="dropdownAvatar"></div><div class="dropdown-info"><span class="dropdown-name" id="dropdownName">Загрузка...</span><span class="dropdown-role" id="dropdownRole"></span></div></a>
                     <div class="dropdown-divider"></div>
-                    <a href="../html/settings.html" class="dropdown-item"><img src="../materials/icons8-настройки-96.png" alt="settings"><span>Настройки</span></a>
+                    <a href="../html/profile.html#settings" class="dropdown-item"><img src="../materials/icons8-настройки-96.png" alt="settings"><span>Настройки</span></a>
                     <div class="dropdown-divider"></div>
                     <button class="dropdown-item logout-btn" id="dropdownLogoutBtn"><img src="../materials/icons8-выход-96.png" alt="logout"><span>Выйти</span></button>
                 </div>
@@ -108,6 +110,9 @@
                             </select>
                             <label class="checkbox-label">
                                 <input type="checkbox" id="docsRegistryMineOnly"> Только созданные мной
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="docsRegistryPendingRegistration"> Только на регистрацию
                             </label>
                         </div>
 
@@ -407,6 +412,14 @@
                             <input type="text" id="docTemplatesSearch" class="form-input" placeholder="Поиск по названию...">
                         </div>
 
+                        <div class="template-scope-tabs" id="docTemplatesScopeTabs" role="tablist" aria-label="Видимость шаблонов документов">
+                            <button type="button" class="template-scope-tab active" data-scope="all" role="tab" aria-selected="true">Все</button>
+                            <button type="button" class="template-scope-tab" data-scope="personal" role="tab" aria-selected="false">Личные</button>
+                            <button type="button" class="template-scope-tab" data-scope="department" role="tab" aria-selected="false">Отдела</button>
+                            <button type="button" class="template-scope-tab" data-scope="company" role="tab" aria-selected="false">Общие</button>
+                            <button type="button" class="template-scope-tab" data-scope="restricted" role="tab" aria-selected="false">Ограниченные</button>
+                        </div>
+
                         <div class="doc-templates-grid" id="docTemplatesGrid">
                             <div class="loading-templates">Загрузка шаблонов...</div>
                         </div>
@@ -463,6 +476,14 @@
                         <div class="section-header">
                             <h3 style="margin: 0; font-size: 16px;">Шаблоны процессов</h3>
                             <button class="buttonbase" id="addWorkflowTemplateBtn">+ Создать шаблон</button>
+                        </div>
+
+                        <div class="template-scope-tabs" id="workflowTemplatesScopeTabs" role="tablist" aria-label="Видимость шаблонов процессов">
+                            <button type="button" class="template-scope-tab active" data-scope="all" role="tab" aria-selected="true">Все</button>
+                            <button type="button" class="template-scope-tab" data-scope="personal" role="tab" aria-selected="false">Личные</button>
+                            <button type="button" class="template-scope-tab" data-scope="department" role="tab" aria-selected="false">Отдела</button>
+                            <button type="button" class="template-scope-tab" data-scope="company" role="tab" aria-selected="false">Общие</button>
+                            <button type="button" class="template-scope-tab" data-scope="restricted" role="tab" aria-selected="false">Ограниченные</button>
                         </div>
 
                         <div class="doc-templates-grid" id="workflowTemplatesGrid">
@@ -590,11 +611,11 @@
                                     <div class="wf-editor-field">
                                         <label>Тип шаблона</label>
                                         <select id="workflowTemplateScope">
-                                            <option value="personal"><img src="../materials/icons8-тестовый-аккаунт-80.png" class="ui-icon ui-icon-inline" alt=""> Личный</option>
+                                            <option value="personal">Личный</option>
                                             <option value="department">Для отдела</option>
-                                            <option value="corporate"> Корпоративный</option>
+                                            <option value="all">Общий</option>
                                         </select>
-                                        <small class="wf-editor-hint">Корпоративные шаблоны видны всем сотрудникам компании</small>
+                                        <small class="wf-editor-hint">Личные шаблоны видны только автору, общие — всем сотрудникам компании</small>
                                     </div>
                                 </div>
                                 
@@ -984,12 +1005,53 @@
                                 </select>
                             </div>
                             <div class="form-group">
-                                <label for="documentTemplateAccessMode">Доступ к шаблону</label>
-                                <select id="documentTemplateAccessMode">
-                                    <option value="all">Все пользователи</option>
-                                    <option value="department">Только отдел</option>
-                                    <option value="specific">Конкретные пользователи</option>
+                                <label for="documentTemplateScope">Область шаблона</label>
+                                <select id="documentTemplateScope">
+                                    <option value="personal">Личный</option>
+                                    <option value="department">Для отдела</option>
+                                    <option value="all">Общий</option>
+                                    <option value="restricted">Ограниченный</option>
                                 </select>
+                                <small style="color: var(--c_surf_txt);">Личные видны только автору, общие — всем сотрудникам</small>
+                            </div>
+                            <div class="form-group">
+                                <label for="documentTemplateAccessMode">Кому доступен</label>
+                                <select id="documentTemplateAccessMode">
+                                    <option value="department">Только отделы</option>
+                                    <option value="role">Пользователи ролей</option>
+                                    <option value="users">Конкретные пользователи</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div id="documentTemplateAccessDetails" class="access-picker-block" hidden>
+                            <p class="access-picker-hint">
+                                Шаблон увидят только выбранные отделы, роли или сотрудники.
+                            </p>
+
+                            <div id="documentTemplateAccessDepartmentGroup" class="access-picker" hidden>
+                                <div class="access-picker-head">
+                                    <span class="access-picker-title">Отделы</span>
+                                    <button type="button" class="buttonbase buttonbase-outline" id="documentTemplateAccessDepartmentsAllBtn">Выбрать все</button>
+                                    <button type="button" class="buttonbase buttonbase-outline" id="documentTemplateAccessDepartmentsClearBtn">Снять выбор</button>
+                                </div>
+                                <div id="documentTemplateAccessDepartmentList" class="access-picker-list" role="group" aria-label="Отделы с доступом"></div>
+                            </div>
+
+                            <div id="documentTemplateAccessRoleGroup" class="access-picker" hidden>
+                                <div class="access-picker-head">
+                                    <span class="access-picker-title">Роли</span>
+                                    <button type="button" class="buttonbase buttonbase-outline" id="documentTemplateAccessRolesClearBtn">Снять выбор</button>
+                                </div>
+                                <div id="documentTemplateAccessRoleList" class="access-picker-list" role="group" aria-label="Роли с доступом"></div>
+                            </div>
+
+                            <div id="documentTemplateAccessUserGroup" class="access-picker" hidden>
+                                <div class="access-picker-head">
+                                    <span class="access-picker-title">Сотрудники</span>
+                                    <button type="button" class="buttonbase buttonbase-outline" id="documentTemplateAccessUsersBtn">Выбрать сотрудников</button>
+                                </div>
+                                <div id="documentTemplateAccessUserChips" class="access-picker-chips"></div>
                             </div>
                         </div>
                     </div>
@@ -1213,7 +1275,12 @@
             } catch (e) {}
             user.permissions = perms;
             const dp = perms.docflow_page;
+            const templatePerms = perms.templates && typeof perms.templates === 'object' ? perms.templates : {};
+            const canUseTemplates = templatePerms.view === true || templatePerms.create === true ||
+                templatePerms.view_all === true || templatePerms.create_department === true ||
+                templatePerms.create_all_documents === true || templatePerms.create_all === true;
             const hasAccess = user.is_super_admin === true || dp === true || dp === 'all' || dp?.access === true || dp?.access === 'all' ||
+                canUseTemplates ||
                 perms.documents?.manage_types === true || perms.documents?.manage_templates === true || perms.documents?.manage_counterparties === true;
             if (!hasAccess) {
                 document.querySelector('.admin-content').innerHTML = '<div style="padding:32px"><h2>Доступ ограничен</h2><p>Недостаточно прав для раздела делопроизводства.</p></div>';

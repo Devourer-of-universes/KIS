@@ -8,6 +8,8 @@
     <link rel="stylesheet" type="text/css" href="../styles/main.css" >
     <link rel="stylesheet" type="text/css" href="../styles/base.css" >
     <link rel="stylesheet" type="text/css" href="../styles/admin_base.css" >
+    <link rel="stylesheet" type="text/css" href="../styles/templates.css" >
+    <link rel="stylesheet" type="text/css" href="../styles/status-badges.css" >
 
 </head>
 <body>
@@ -79,7 +81,7 @@
                         </div>
                     </a>
                     <div class="dropdown-divider"></div>
-                    <a href="../html/settings.html" class="dropdown-item">
+                    <a href="../html/profile.html#settings" class="dropdown-item">
                         <img src="../materials/icons8-настройки-96.png" alt="settings">
                         <span>Настройки</span>
                     </a>
@@ -113,6 +115,9 @@
                                 <div class="icon-tooltip" id="top-menu-btn-tasks-archive" data-tooltip="Архив задач">
                                     <img src="../materials/icons8-архив-96.png" alt="Архив" class="instrument-icon">
                                 </div>
+                                <div class="icon-tooltip" id="top-menu-btn-templates" data-tooltip="Шаблоны">
+                                    <img src="../materials/icons8-шаблон-64.png" alt="Шаблоны" class="instrument-icon">
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -130,6 +135,9 @@
                                 <div class="search-box">
                                     <input type="text" id="recentTasksSearch" placeholder="Поиск..." class="search-input" onkeyup="filterTasks('recent')">
                                 </div>
+                                <button type="button" class="buttonbase buttonbase-secondary adv-search-toggle" id="recentTasksAdvBtn" aria-expanded="false" onclick="toggleAdvancedSearch('recentTasks')">
+                                    <img src="../materials/icons8-фильтр-96.png" class="ui-icon ui-icon-sm" alt=""> Расширенный поиск
+                                </button>
                                 <button class="sec-btn-close">
                                     <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
                                 </button>
@@ -147,6 +155,16 @@
                                         <th data-sort="start_date" onclick="sortTasks('recent', 'start_date')">Дата начала <span class="sort-icon"></span></th>
                                         <th data-sort="due_date" onclick="sortTasks('recent', 'due_date')">Дата окончания <span class="sort-icon"></span></th>
                                         <th data-sort="status" onclick="sortTasks('recent', 'status')">Статус <span class="sort-icon"></span></th>
+                                    </tr>
+                                    <tr class="adv-filter-row" id="recentTasksAdvRow" style="display:none">
+                                        <th data-adv-field="id"></th>
+                                        <th data-adv-field="title"></th>
+                                        <th data-adv-field="priority"></th>
+                                        <th data-adv-field="assignee"></th>
+                                        <th data-adv-field="creator"></th>
+                                        <th data-adv-field="start_date"></th>
+                                        <th data-adv-field="due_date"></th>
+                                        <th data-adv-field="status"></th>
                                     </tr>
                                 </thead>
                                 <tbody id="recentTasksBody">
@@ -166,10 +184,18 @@
                                 <div class="search-box">
                                     <input type="text" id="activeTasksSearch" placeholder="Поиск..." class="search-input" onkeyup="filterTasks('active')">
                                 </div>
+                                <button type="button" class="buttonbase buttonbase-secondary adv-search-toggle" id="activeTasksAdvBtn" aria-expanded="false" onclick="toggleAdvancedSearch('activeTasks')">
+                                    <img src="../materials/icons8-фильтр-96.png" class="ui-icon ui-icon-sm" alt=""> Расширенный поиск
+                                </button>
                                 <button class="sec-btn-close">
                                     <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
                                 </button>
                             </div>
+                        </div>
+                        <div class="task-list-filter-banner" id="activeTasksFilterBanner" style="display:none;">
+                            <img src="../materials/icons8-фильтр-96.png" alt="">
+                            <span>Показаны задачи: <strong id="activeTasksFilterText"></strong></span>
+                            <button type="button" class="btn-reset-filter" onclick="clearTaskListFilter('active')">Сбросить</button>
                         </div>
                         <div class="table-wrapper">
                             <table class="tasks-table" id="activeTasksTable">
@@ -183,6 +209,16 @@
                                         <th data-sort="start_date" onclick="sortTasks('active', 'start_date')">Дата начала <span class="sort-icon"></span></th>
                                         <th data-sort="due_date" onclick="sortTasks('active', 'due_date')">Дата окончания <span class="sort-icon"></span></th>
                                         <th data-sort="progress" onclick="sortTasks('active', 'progress')">Прогресс <span class="sort-icon"></span></th>
+                                    </tr>
+                                    <tr class="adv-filter-row" id="activeTasksAdvRow" style="display:none">
+                                        <th data-adv-field="id"></th>
+                                        <th data-adv-field="title"></th>
+                                        <th data-adv-field="priority"></th>
+                                        <th data-adv-field="assignee"></th>
+                                        <th data-adv-field="creator"></th>
+                                        <th data-adv-field="start_date"></th>
+                                        <th data-adv-field="due_date"></th>
+                                        <th data-adv-field="progress"></th>
                                     </tr>
                                 </thead>
                                 <tbody id="activeTasksBody">
@@ -202,10 +238,18 @@
                                 <div class="search-box">
                                     <input type="text" id="archivedTasksSearch" placeholder="Поиск..." class="search-input" onkeyup="filterTasks('archived')">
                                 </div>
+                                <button type="button" class="buttonbase buttonbase-secondary adv-search-toggle" id="archivedTasksAdvBtn" aria-expanded="false" onclick="toggleAdvancedSearch('archivedTasks')">
+                                    <img src="../materials/icons8-фильтр-96.png" class="ui-icon ui-icon-sm" alt=""> Расширенный поиск
+                                </button>
                                 <button class="sec-btn-close">
                                     <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
                                 </button>
                             </div>
+                        </div>
+                        <div class="task-list-filter-banner" id="archivedTasksFilterBanner" style="display:none;">
+                            <img src="../materials/icons8-фильтр-96.png" alt="">
+                            <span>Показаны задачи: <strong id="archivedTasksFilterText"></strong></span>
+                            <button type="button" class="btn-reset-filter" onclick="clearTaskListFilter('archived')">Сбросить</button>
                         </div>
                         <div class="table-wrapper">
                             <table class="tasks-table" id="archivedTasksTable">
@@ -219,6 +263,15 @@
                                         <th data-sort="completed_at" onclick="sortTasks('archived', 'completed_at')">Дата выполнения <span class="sort-icon"></span></th>
                                         <th data-sort="status" onclick="sortTasks('archived', 'status')">Статус <span class="sort-icon"></span></th>
                                     </tr>
+                                    <tr class="adv-filter-row" id="archivedTasksAdvRow" style="display:none">
+                                        <th data-adv-field="id"></th>
+                                        <th data-adv-field="title"></th>
+                                        <th data-adv-field="priority"></th>
+                                        <th data-adv-field="assignee"></th>
+                                        <th data-adv-field="creator"></th>
+                                        <th data-adv-field="completed_at"></th>
+                                        <th data-adv-field="status"></th>
+                                    </tr>
                                 </thead>
                                 <tbody id="archivedTasksBody">
                                     <tr><td colspan="7" class="loading-row">Загрузка...</td></tr>
@@ -229,34 +282,43 @@
                 </section>
                 <section class="base-section" id="base-section-task-new-typeselector">
                     <div class="base-sec-modal">
-                        <div class="modal-content">
-                            <div class="modal-header">
-                                <h2><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-inline" alt=""> Создание задачи</h2>
+                        <div class="modal-content type-selector-modal">
+                            <div class="modal-header type-selector-header">
+                                <div class="type-selector-heading">
+                                    <h2><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Создание задачи</h2>
+                                    <p class="modal-subtitle">Выберите готовый шаблон или заполните форму с нуля</p>
+                                </div>
                                 <button class="sec-btn-close" onclick="closeWindow('base-section-task-new-typeselector')">
                                     <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
                                 </button>
                             </div>
-                            <div class="modal-body">
-                                <div class="modal-body-top">
-                                    <div class="modal-body-top-search">
-                                        <input type="text" id="taskTypeSearch" placeholder="Поиск шаблонов...">
+                            <div class="modal-body type-selector-body">
+                                <div class="type-selector-search">
+                                    <img src="../materials/searching_icon.png" alt="" class="type-selector-search-icon">
+                                    <input type="text" id="taskTypeSearch" placeholder="Найти шаблон по названию...">
+                                </div>
+
+                                <div class="type-selector-section">
+                                    <div class="type-selector-section-title">С нуля</div>
+                                    <div class="type-selector-list" id="taskTypeList">
+                                        <button class="type-list-elem type-selector-card" data-type="simple" onclick="openSimpleTaskEditor()">
+                                            <div class="type-selector-card-icon"><img src="../materials/icons8-задачи-96.png" alt=""></div>
+                                            <div class="type-selector-card-body">
+                                                <h4>Обычная задача</h4>
+                                                <p class="type-desc">Заполнить форму и назначить исполнителя</p>
+                                            </div>
+                                        </button>
                                     </div>
                                 </div>
-                                <div class="type-list task-list" id="taskTypeList">
-                                    <!-- Обычная задача (всегда есть) -->
-                                    <button class="type-list-elem" data-type="simple" onclick="openSimpleTaskEditor()">
-                                        <div class="type-icon"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-lg" alt=""></div>
-                                        <h4>Обычная задача</h4>
-                                        <p class="type-desc">Создайте задачу с нуля</p>
-                                    </button>
-                                    
-                                    <!-- Пользовательские шаблоны будут загружены сюда -->
-                                    <div id="userTemplatesList"></div>
+
+                                <div class="type-selector-section" id="userTemplatesSection" hidden>
+                                    <div class="type-selector-section-title">Готовые шаблоны</div>
+                                    <div class="type-selector-list" id="userTemplatesList"></div>
                                 </div>
-                                <div class="modal-body-bottom">
-                                    <button class="new-type" id="createTemplateBtn">+ Создать шаблон задачи</button>
-                                    <button class="new-type" id="manageTemplatesBtn" style="background: #6c757d;"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Управление шаблонами</button>
-                                </div>
+                            </div>
+                            <div class="modal-footer type-selector-footer">
+                                <button class="buttonbase buttonbase-outline" id="manageTemplatesBtn">Управление шаблонами</button>
+                                <button class="buttonbase" id="createTemplateBtn">+ Создать шаблон</button>
                             </div>
                         </div>
                     </div>
@@ -289,11 +351,11 @@
                         </table>
                     </div>
                 </section>
-                <!-- Секция управления шаблонами -->
-                <section class="base-section" id="base-section-templates">
+                <!-- Шаблоны задач -->
+                <section class="base-section" id="base-section-templates" data-template-kinds="task">
                     <div class="templates-manager-container">
                         <div class="templates-manager-header">
-                            <h2><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Мои шаблоны</h2>
+                            <h2><img src="../materials/icons8-шаблон-64.png" class="ui-icon ui-icon-inline" alt=""> Шаблоны задач</h2>
                             <div class="templates-manager-actions">
                                 <button class="buttonbase" id="createNewTemplateBtn">+ Создать шаблон</button>
                                 <div class="template-type-filter">
@@ -305,6 +367,13 @@
                             </div>
                         </div>
                         
+                        <div class="template-scope-tabs" id="templatesScopeTabs" role="tablist" aria-label="Видимость шаблонов">
+                            <button type="button" class="template-scope-tab active" data-scope="all" role="tab" aria-selected="true"><img src="../materials/icons8-шаблон-64.png" class="ui-icon ui-icon-inline" alt=""> Все</button>
+                            <button type="button" class="template-scope-tab" data-scope="personal" role="tab" aria-selected="false"><img src="../materials/icons8-тестовый-аккаунт-80.png" class="ui-icon ui-icon-inline" alt=""> Личные</button>
+                            <button type="button" class="template-scope-tab" data-scope="department" role="tab" aria-selected="false"><img src="../materials/icons8-отдел-96.png" class="ui-icon ui-icon-inline" alt=""> Отдела</button>
+                            <button type="button" class="template-scope-tab" data-scope="company" role="tab" aria-selected="false"><img src="../materials/icons8-поделиться-96.png" class="ui-icon ui-icon-inline" alt=""> Общие</button>
+                            <button type="button" class="template-scope-tab" data-scope="restricted" role="tab" aria-selected="false"><img src="../materials/icons8-замок-96.png" class="ui-icon ui-icon-inline" alt=""> Ограниченные</button>
+                        </div>
                         <div class="templates-grid-container" id="templatesGridContainer">
                             <div class="loading-templates">Загрузка шаблонов...</div>
                         </div>
@@ -484,7 +553,7 @@
                                 
                                 <div class="form-section">
                                     <h3>Общий доступ</h3>
-                                    <label class="checkbox-label">
+                                    <label class="checkbox-label" id="builderIsSharedLabel">
                                         <input type="checkbox" id="builderIsShared"> Сделать общим для отдела
                                     </label>
                                 </div>
@@ -526,7 +595,7 @@
                                         <path d="M19 12H5M12 19l-7-7 7-7"/>
                                     </svg>
                                 </button>
-                                <div class="task-id-badge" style="background: var(--c_acchalf); color: var(--c_acc);">Новый шаблон</div>
+                                <div class="task-id-badge">Новый шаблон</div>
                                 <input type="text" id="templateCreateName" class="task-title-input" placeholder="Введите название шаблона...">
                             </div>
                             <div class="task-header-right">
@@ -589,26 +658,6 @@
                         </div>
                     </div>
                 </section>
-                <section class="base-section" id="base-section-templates">
-                    <div class="templates-manager-container">
-                        <div class="templates-manager-header">
-                            <h2><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Мои шаблоны</h2>
-                            <div class="templates-manager-actions">
-                                <button class="buttonbase" id="createNewTemplateBtn">+ Создать шаблон</button>
-                                <div class="template-type-filter">
-                                    <button class="filter-btn active" data-type="all">Все</button>
-                                    <button class="filter-btn" data-type="task"><img src="../materials/icons8-карандаш-96.png" class="ui-icon ui-icon-inline" alt=""> Задачи</button>
-                                    <button class="filter-btn" data-type="document"><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-inline" alt=""> Документы</button>
-                                    <button class="filter-btn" data-type="workflow"><img src="../materials/icons8-процесс-96.png" class="ui-icon ui-icon-inline" alt=""> Процессы</button>
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div class="templates-grid-container" id="templatesGridContainer">
-                            <div class="loading-templates">Загрузка шаблонов...</div>
-                        </div>
-                    </div>
-                </section>
                 <!-- Секция создания задачи по шаблону (Google Forms стиль) -->
                 <section class="base-section" id="base-section-task-create" style="display: none;">
                     <div class="google-form-editor">
@@ -646,150 +695,138 @@
                 </section>
                 <!-- Секция карточки задачи -->
                 <section class="base-section" id="base-section-task-view">
-                    <div class="google-form-editor">
-                        <div class="form-editor-header">
-                            <div class="form-editor-title-section">
-                                <h2 id="taskViewTitle"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Задача</h2>
-                                <div class="form-editor-badge" id="taskViewStatusBadge">⏳ Ожидает</div>
-                                <span class="form-editor-number" id="taskViewId">№—</span>
+                    <div class="task-view-shell">
+                        <div class="task-view-header">
+                            <div class="task-view-header-left">
+                                <h2 class="task-view-heading" id="taskViewTitle"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Задача</h2>
+                                <span class="task-view-badge" id="taskViewStatusBadge">Ожидает</span>
+                                <span class="task-view-number" id="taskViewId">№—</span>
                             </div>
-                            <div class="form-editor-actions">
+                            <div class="task-view-actions">
                                 <button class="buttonbase btn-outline" id="taskViewCloseBtn"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt=""> Закрыть</button>
                                 <button class="buttonbase" id="taskViewSaveBtn">Сохранить изменения</button>
                             </div>
                         </div>
-                        
-                        <div class="google-form-container">
-                            <div class="google-form-header" style="background: var(--c_surf); border-bottom: 2px solid var(--c_acchalf); padding: 20px 32px;">
-                                <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
-                                    <div style="flex: 1;">
-                                        <div style="font-size: 12px; color: var(--c_surf_txt); margin-bottom: 4px;">Название задачи</div>
-                                        <div id="taskViewTitleDisplay" style="font-size: 22px; font-weight: 600; color: var(--c_bg_txt);">—</div>
-                                    </div>
-                                    <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: center;">
-                                        <div>
-                                            <div style="font-size: 11px; color: var(--c_surf_txt);">Статус</div>
-                                            <select id="taskViewStatus" class="task-view-select" style="min-width: 140px;">
-                                                <option value="pending">⏳ Ожидает</option>
-                                                <option value="in_progress"><img src="../materials/icons8-процесс-96.png" class="ui-icon ui-icon-inline" alt=""> В работе</option>
-                                                <option value="completed"><img src="../materials/icons8-галочка-96.png" class="ui-icon ui-icon-inline" alt=""> Выполнена</option>
-                                                <option value="cancelled">Отменена</option>
-                                            </select>
+
+                        <div class="task-view-toolbar">
+                            <div class="task-view-title-block">
+                                <span class="task-view-caption">Название задачи</span>
+                                <div class="task-view-title" id="taskViewTitleDisplay">—</div>
+                            </div>
+                            <div class="task-view-toolbar-controls">
+                                <label class="task-view-control">
+                                    <span class="task-view-caption">Статус</span>
+                                    <select id="taskViewStatus" class="task-view-select">
+                                        <option value="pending">Ожидает</option>
+                                        <option value="in_progress">В работе</option>
+                                        <option value="completed">Выполнена</option>
+                                        <option value="cancelled">Отменена</option>
+                                    </select>
+                                </label>
+                                <label class="task-view-control">
+                                    <span class="task-view-caption">Приоритет</span>
+                                    <select id="taskViewPriority" class="task-view-select">
+                                        <option value="low">Низкий</option>
+                                        <option value="medium">Средний</option>
+                                        <option value="high">Высокий</option>
+                                        <option value="critical">Критический</option>
+                                    </select>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="task-view-body">
+                            <div class="task-view-grid">
+                                <div class="task-view-left">
+                                    <div class="task-view-section">
+                                        <div class="task-view-section-title"><img src="../materials/icons8-статистика-96.png" class="ui-icon ui-icon-inline" alt=""> Прогресс выполнения</div>
+                                        <div class="task-progress-wrap">
+                                            <div class="task-progress-header">
+                                                <span id="taskViewProgressValue">0%</span>
+                                            </div>
+                                            <input type="range" id="taskViewProgress" class="task-progress-slider" min="0" max="100" value="0"
+                                                oninput="document.getElementById('taskViewProgressValue').textContent = this.value + '%'">
+                                            <div class="task-progress-labels">
+                                                <span>0%</span>
+                                                <span>50%</span>
+                                                <span>100%</span>
+                                            </div>
                                         </div>
-                                        <div>
-                                            <div style="font-size: 11px; color: var(--c_surf_txt);">Приоритет</div>
-                                            <select id="taskViewPriority" class="task-view-select" style="min-width: 120px;">
-                                                <option value="low">Низкий</option>
-                                                <option value="medium">Средний</option>
-                                                <option value="high">Высокий</option>
-                                                <option value="critical">Критический</option>
-                                            </select>
+                                    </div>
+
+                                    <div class="task-view-section">
+                                        <div class="task-view-section-title"><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-inline" alt=""> Описание</div>
+                                        <div id="taskViewDescription" class="task-view-description">—</div>
+                                    </div>
+
+                                    <div class="task-view-section">
+                                        <div class="task-view-section-title"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Свойства</div>
+                                        <div class="task-view-props">
+                                            <div class="task-view-prop">
+                                                <span class="prop-label">Дата начала</span>
+                                                <span class="prop-value" id="taskViewStartDate">—</span>
+                                            </div>
+                                            <div class="task-view-prop">
+                                                <span class="prop-label">Срок выполнения</span>
+                                                <span class="prop-value" id="taskViewDueDate">—</span>
+                                            </div>
+                                            <div class="task-view-prop">
+                                                <span class="prop-label">Исполнитель</span>
+                                                <span class="prop-value" id="taskViewAssignee">—</span>
+                                            </div>
+                                            <div class="task-view-prop">
+                                                <span class="prop-label">Создатель</span>
+                                                <span class="prop-value" id="taskViewCreator">—</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div id="taskViewCustomFields" class="task-view-section" style="display: none;">
+                                        <div class="task-view-section-title"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Дополнительные поля</div>
+                                        <div id="taskViewCustomFieldsContainer" class="task-view-props"></div>
+                                    </div>
+                                </div>
+
+                                <div class="task-view-right">
+                                    <div class="task-view-section">
+                                        <div class="task-view-section-title task-view-comments-title">
+                                            <span><img src="../materials/icons8-чат-96.png" class="ui-icon ui-icon-inline" alt=""> Комментарии</span>
+                                            <span id="taskViewCommentsCount" class="task-view-counter">0</span>
+                                        </div>
+                                        <div id="taskViewCommentsList" class="task-comments-list">
+                                            <div class="task-empty">Нет комментариев</div>
+                                        </div>
+                                        <div class="task-comment-input">
+                                            <textarea id="taskViewNewComment" class="task-textarea" rows="2" placeholder="Написать комментарий..."></textarea>
+                                            <button class="buttonbase" id="taskViewAddCommentBtn">Отправить</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="task-view-section task-meta">
+                                        <div class="task-meta-row">
+                                            <span class="task-meta-label">Создана</span>
+                                            <span class="task-meta-value" id="taskViewCreatedDate">—</span>
+                                        </div>
+                                        <div class="task-meta-row">
+                                            <span class="task-meta-label">Обновлена</span>
+                                            <span class="task-meta-value" id="taskViewUpdatedDate">—</span>
+                                        </div>
+                                        <div class="task-meta-row">
+                                            <span class="task-meta-label">Шаблон</span>
+                                            <span class="task-meta-value" id="taskViewTemplate">—</span>
                                         </div>
                                     </div>
                                 </div>
                             </div>
-                            
-                            <div class="google-form-body" style="padding: 24px 32px;">
-                                <div class="task-view-grid">
-                                    <!-- Левая колонка -->
-                                    <div class="task-view-left">
-                                        <!-- Прогресс -->
-                                        <div class="task-view-section">
-                                            <div class="task-view-section-title"><img src="../materials/icons8-статистика-96.png" class="ui-icon ui-icon-inline" alt=""> Прогресс выполнения</div>
-                                            <div class="task-progress-wrap">
-                                                <div class="task-progress-header">
-                                                    <span id="taskViewProgressValue">0%</span>
-                                                </div>
-                                                <input type="range" id="taskViewProgress" class="task-progress-slider" min="0" max="100" value="0"
-                                                    oninput="document.getElementById('taskViewProgressValue').textContent = this.value + '%'">
-                                                <div class="task-progress-labels">
-                                                    <span>0%</span>
-                                                    <span>50%</span>
-                                                    <span>100%</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        
-                                        <!-- Описание -->
-                                        <div class="task-view-section">
-                                            <div class="task-view-section-title"><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-inline" alt=""> Описание</div>
-                                            <div id="taskViewDescription" style="font-size: 14px; color: var(--c_bg_txt); line-height: 1.6; padding: 8px 0;">—</div>
-                                        </div>
-                                        
-                                        <!-- Свойства -->
-                                        <div class="task-view-section">
-                                            <div class="task-view-section-title"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Свойства</div>
-                                            <div class="task-view-props">
-                                                <div class="task-view-prop">
-                                                    <span class="prop-label">Дата начала</span>
-                                                    <span class="prop-value" id="taskViewStartDate">—</span>
-                                                </div>
-                                                <div class="task-view-prop">
-                                                    <span class="prop-label">Срок выполнения</span>
-                                                    <span class="prop-value" id="taskViewDueDate">—</span>
-                                                </div>
-                                                <div class="task-view-prop">
-                                                    <span class="prop-label">Исполнитель</span>
-                                                    <span class="prop-value" id="taskViewAssignee">—</span>
-                                                </div>
-                                                <div class="task-view-prop">
-                                                    <span class="prop-label">Создатель</span>
-                                                    <span class="prop-value" id="taskViewCreator">—</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        
-                                        <!-- Кастомные поля -->
-                                        <div id="taskViewCustomFields" class="task-view-section" style="display: none;">
-                                            <div class="task-view-section-title"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Дополнительные поля</div>
-                                            <div id="taskViewCustomFieldsContainer" class="task-view-props"></div>
-                                        </div>
-                                    </div>
-                                    
-                                    <!-- Правая колонка -->
-                                    <div class="task-view-right">
-                                        <!-- Комментарии -->
-                                        <div class="task-view-section">
-                                            <div class="task-view-section-title" style="display: flex; justify-content: space-between; align-items: center;">
-                                                <span><img src="../materials/icons8-чат-96.png" class="ui-icon ui-icon-inline" alt=""> Комментарии</span>
-                                                <span id="taskViewCommentsCount" style="font-size: 12px; color: var(--c_surf_txt);">0</span>
-                                            </div>
-                                            <div id="taskViewCommentsList" class="task-comments-list">
-                                                <div class="task-empty">Нет комментариев</div>
-                                            </div>
-                                            <div class="task-comment-input">
-                                                <textarea id="taskViewNewComment" class="task-textarea" rows="2" placeholder="Написать комментарий..." style="flex: 1;"></textarea>
-                                                <button class="buttonbase" id="taskViewAddCommentBtn">Отправить</button>
-                                            </div>
-                                        </div>
-                                        
-                                        <!-- Мета -->
-                                        <div class="task-view-section task-meta" style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--c_surf_txt);">
-                                            <div class="task-meta-row">
-                                                <span class="task-meta-label">Создана</span>
-                                                <span class="task-meta-value" id="taskViewCreatedDate">—</span>
-                                            </div>
-                                            <div class="task-meta-row">
-                                                <span class="task-meta-label">Обновлена</span>
-                                                <span class="task-meta-value" id="taskViewUpdatedDate">—</span>
-                                            </div>
-                                            <div class="task-meta-row">
-                                                <span class="task-meta-label">Шаблон</span>
-                                                <span class="task-meta-value" id="taskViewTemplate">—</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+                        </div>
+
+                        <div class="task-view-footer">
+                            <div>
+                                <button class="buttonbase btn-danger" id="taskViewDeleteBtn">Удалить</button>
                             </div>
-                            
-                            <div class="google-form-footer" style="padding: 12px 32px; background: var(--c_bg); border-top: 1px solid var(--c_surf_txt);">
-                                <div style="display: flex; gap: 12px; align-items: center;">
-                                    <button class="buttonbase btn-danger" id="taskViewDeleteBtn" style="background: #dc3545;">Удалить</button>
-                                </div>
-                                <div style="display: flex; gap: 12px;">
-                                    <button class="buttonbase btn-outline" id="taskViewCloseBtn2"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть"> Закрыть</button>
-                                    <button class="buttonbase" id="taskViewSaveBtn2">Сохранить</button>
-                                </div>
+                            <div class="task-view-footer-actions">
+                                <button class="buttonbase btn-outline" id="taskViewCloseBtn2"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть"> Закрыть</button>
+                                <button class="buttonbase" id="taskViewSaveBtn2">Сохранить</button>
                             </div>
                         </div>
                     </div>
@@ -1317,33 +1354,28 @@
 
                 <!-- Модалка выбора типа шаблона -->
                 <div id="templateTypeModal" class="admin-modal" style="display: none;">
-                    <div class="modal-content modal-md">
-                        <div class="modal-header">
-                            <h2><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Создание шаблона</h2>
+                    <div class="modal-content modal-md type-selector-modal">
+                        <div class="modal-header type-selector-header">
+                            <div class="type-selector-heading">
+                                <h2><img src="../materials/icons8-шаблон-64.png" class="ui-icon ui-icon-inline" alt=""> Новый шаблон задачи</h2>
+                                <p class="modal-subtitle">Типовые задачи с полями, сроками и ответственными</p>
+                            </div>
                             <button class="modal-close" onclick="closeTemplateTypeModal()"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть"></button>
                         </div>
-                        <div class="modal-body">
-                            <p class="modal-lead">Выберите тип шаблона, который хотите создать.</p>
-                            <div class="type-picker-grid">
-                                <button class="type-list-elem type-picker-card" id="createTaskTemplateBtn">
-                                    <div class="type-icon"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-lg" alt=""></div>
-                                    <h4>Шаблон задачи</h4>
-                                    <p class="type-desc">Для быстрого создания типовых задач</p>
-                                </button>
-                                <button class="type-list-elem type-picker-card" disabled>
-                                    <div class="type-icon"><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-lg" alt=""></div>
-                                    <h4>Шаблон документа</h4>
-                                    <p class="type-desc">Скоро</p>
-                                </button>
-                                <button class="type-list-elem type-picker-card" disabled>
-                                    <div class="type-icon"><img src="../materials/icons8-процесс-96.png" class="ui-icon ui-icon-lg" alt=""></div>
-                                    <h4>Шаблон процесса</h4>
-                                    <p class="type-desc">Скоро</p>
+                        <div class="modal-body type-selector-body">
+                            <div class="type-selector-list">
+                                <button class="type-list-elem type-selector-card" id="createTaskTemplateBtn">
+                                    <div class="type-selector-card-icon"><img src="../materials/icons8-задачи-96.png" alt=""></div>
+                                    <div class="type-selector-card-body">
+                                        <h4>Шаблон задачи</h4>
+                                        <p class="type-desc">Задать поля, сроки и ответственных для типовых задач</p>
+                                    </div>
+                                    <span class="type-selector-card-action">Создать</span>
                                 </button>
                             </div>
                         </div>
                         <div class="modal-footer">
-                            <button class="buttonbase" onclick="closeTemplateTypeModal()"><img src="../materials/icons8-cancel-96.png" class="ui-icon ui-icon-inline" alt=""> Отмена</button>
+                            <button class="buttonbase buttonbase-outline" onclick="closeTemplateTypeModal()">Отмена</button>
                         </div>
                     </div>
                 </div>
@@ -1449,8 +1481,11 @@
     </div>
 
 
+    <script src="../scripts/validation.js"></script>
+        <script src="../scripts/table-advanced-search.js"></script>
     <script src="../scripts/tasks.js"></script>
     <script src="../scripts/main.js"></script>
+    <script src="../scripts/templates-collection.js"></script>
 </body>
 <script src="/scripts/api.js"></script>
 <script>

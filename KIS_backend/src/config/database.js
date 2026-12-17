@@ -5,7 +5,7 @@ const pool = new Pool({
     port: process.env.DB_PORT || 5432,
     database: process.env.DB_NAME || 'corporate_messenger',
     user: process.env.DB_USER || 'messenger_user',
-    password: process.env.DB_PASSWORD || 'mes123user',
+    password: process.env.DB_PASSWORD,
 });
 
 pool.on('connect', () => {

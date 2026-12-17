@@ -1,9 +1,80 @@
 const express = require('express');
 const router = express.Router();
 const { authMiddleware } = require('../middleware/auth');
-const { checkDocumentPermission } = require('../middleware/documentPermissions');
 const { query, transaction } = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
+const { VALID_ASSIGNEE_TYPES } = require('../services/assigneeResolver');
+const {
+    TEMPLATE_SCOPE_SET,
+    loadTemplateContext,
+    canCreateScope,
+    canViewTemplate,
+    canManageTemplate,
+    templateVisibilityClause,
+    validateScope
+} = require('../utils/templateAccess');
+
+function parsePositiveId(value) {
+    const n = Number(value);
+    return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function safeTemplateError(error) {
+    const message = String(error.message || '');
+    return /^(Шаг \d+|Маршрут|Укажите|Название|Для шаблона)/.test(message)
+        ? message
+        : 'Внутренняя ошибка сервера';
+}
+
+function resolveWorkflowDepartment(ctx, requested, scope) {
+    const departmentId = parsePositiveId(requested);
+    if (scope !== 'department') return departmentId || ctx.departmentId || null;
+    if (departmentId && (ctx.manageAll || departmentId === ctx.departmentId)) return departmentId;
+    return ctx.departmentId || null;
+}
+
+const VALID_STEP_TYPES = new Set(['approval', 'signature', 'review', 'visa', 'notification']);
+
+function prepareTemplateSteps(steps) {
+    if (!Array.isArray(steps) || steps.length === 0 || steps.length > 100) {
+        throw new Error('Маршрут должен содержать от 1 до 100 шагов');
+    }
+    return steps.map((s, i) => {
+        if (!s || typeof s !== 'object' || Array.isArray(s)) {
+            throw new Error(`Шаг ${i + 1}: некорректные данные`);
+        }
+        const assigneeType = s.assignee_type || 'user';
+        if (!VALID_ASSIGNEE_TYPES.includes(assigneeType)) {
+            throw new Error(`Шаг ${i + 1}: некорректный тип назначения`);
+        }
+        const type = String(s.type || 'approval');
+        if (!VALID_STEP_TYPES.has(type)) {
+            throw new Error(`Шаг ${i + 1}: некорректный тип этапа`);
+        }
+        const positiveId = (value) => {
+            const n = Number(value);
+            return Number.isInteger(n) && n > 0 ? n : null;
+        };
+        const userId = positiveId(s.assignee_user_id);
+        const postId = positiveId(s.assignee_post_id);
+        const roleId = positiveId(s.assignee_role_id);
+        if (assigneeType === 'user' && !userId) throw new Error(`Шаг ${i + 1}: не выбран пользователь`);
+        if (assigneeType === 'post' && !postId) throw new Error(`Шаг ${i + 1}: не выбрана должность`);
+        if (assigneeType === 'role' && !roleId) throw new Error(`Шаг ${i + 1}: не выбрана роль`);
+
+        return {
+            id: typeof s.id === 'string' && s.id.length <= 100 ? s.id : uuidv4(),
+            order: i + 1,
+            type,
+            assignee_type: assigneeType,
+            assignee_user_id: userId,
+            assignee_post_id: postId,
+            assignee_department_id: positiveId(s.assignee_department_id),
+            assignee_role_id: roleId,
+            role_label: String(s.role_label || s.role || '').slice(0, 200)
+        };
+    });
+}
 
 // =====================================================
 // ШАБЛОНЫ ПРОЦЕССОВ (WORKFLOW TEMPLATES)
@@ -21,14 +92,21 @@ router.get('/workflow-templates', authMiddleware, async (req, res) => {
             sort_dir = 'desc'
         } = req.query;
         
+        const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 500);
+        const safeOffset = Math.min(Math.max(parseInt(offset, 10) || 0, 0), 1000000);
+        if (String(search || '').length > 200) {
+            return res.status(400).json({ error: 'Слишком длинный поисковый запрос' });
+        }
+        
         const allowedSortFields = ['name', 'created_at', 'updated_at', 'usage_count'];
         const safeSortBy = allowedSortFields.includes(sort_by) ? sort_by : 'updated_at';
-        const safeSortDir = sort_dir.toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+        const safeSortDir = String(sort_dir || 'desc').toLowerCase() === 'desc' ? 'DESC' : 'ASC';
         
         let sql = `
             SELECT 
                 wt.id, wt.name, wt.description, wt.steps,
                 wt.usage_count, wt.version, wt.is_active,
+                wt.scope, wt.owner_user_id, wt.department_id,
                 wt.created_by, wt.created_at, wt.updated_at,
                 u.surname as created_by_surname,
                 u.name as created_by_name,
@@ -50,10 +128,16 @@ router.get('/workflow-templates', authMiddleware, async (req, res) => {
             params.push(`%${search}%`);
             idx++;
         }
+
+        const ctx = await loadTemplateContext(req.userId);
+        const visibility = templateVisibilityClause(ctx, 'wt', idx);
+        sql += ` AND ${visibility.clause}`;
+        params.push(...visibility.params);
+        idx += visibility.params.length;
         
         sql += ` ORDER BY wt.${safeSortBy} ${safeSortDir}`;
         sql += ` LIMIT $${idx++} OFFSET $${idx++}`;
-        params.push(parseInt(limit), parseInt(offset));
+        params.push(safeLimit, safeOffset);
         
         const result = await query(sql, params);
         
@@ -67,7 +151,12 @@ router.get('/workflow-templates', authMiddleware, async (req, res) => {
         if (search) {
             countSql += ` AND (name ILIKE $${countIdx} OR description ILIKE $${countIdx})`;
             countParams.push(`%${search}%`);
+            countIdx++;
         }
+
+        const countVisibility = templateVisibilityClause(ctx, 'workflow_templates', countIdx);
+        countSql += ` AND ${countVisibility.clause}`;
+        countParams.push(...countVisibility.params);
         
         const countResult = await query(countSql, countParams);
         
@@ -75,16 +164,22 @@ router.get('/workflow-templates', authMiddleware, async (req, res) => {
             ...t,
             created_by_name: t.created_by_surname 
                 ? `${t.created_by_surname} ${t.created_by_name || ''}`.trim() 
-                : null
+                : null,
+            can_edit: canManageTemplate(ctx, t),
+            can_manage: canManageTemplate(ctx, t)
         }));
         
         res.json({ 
             templates, 
-            total: parseInt(countResult.rows[0].count)
+            total: parseInt(countResult.rows[0].count),
+            capabilities: {
+                create_department: ctx.createDepartmentDocuments === true,
+                create_all: ctx.createAllDocuments === true
+            }
         });
     } catch (error) {
         console.error('Get workflow templates error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -104,6 +199,11 @@ router.get('/workflow-templates/:id', authMiddleware, async (req, res) => {
         );
         
         if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Шаблон процесса не найден' });
+        }
+
+        const ctx = await loadTemplateContext(req.userId);
+        if (!canViewTemplate(ctx, result.rows[0])) {
             return res.status(404).json({ error: 'Шаблон процесса не найден' });
         }
         
@@ -133,7 +233,8 @@ router.get('/workflow-templates/:id', authMiddleware, async (req, res) => {
                 FROM users u
                 LEFT JOIN posts p ON u.post_id = p.id
                 LEFT JOIN departments d ON u.department_id = d.id
-                WHERE u.id = ANY($1::int[])`,
+                WHERE u.id = ANY($1::int[])
+                  AND u.is_super_admin = false`,
                 [userIds]
             );
             usersResult.rows.forEach(u => {
@@ -179,14 +280,13 @@ router.get('/workflow-templates/:id', authMiddleware, async (req, res) => {
         res.json({ template });
     } catch (error) {
         console.error('Get workflow template error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
 // Создание шаблона процесса
 router.post('/workflow-templates',
     authMiddleware,
-    checkDocumentPermission('manage_templates'),
     async (req, res) => {
     try {
         const {
@@ -195,74 +295,57 @@ router.post('/workflow-templates',
             steps = []
         } = req.body;
         
-        if (!name || name.trim() === '') {
-            return res.status(400).json({ error: 'Укажите название шаблона' });
+        if (!name || name.trim() === '' || String(name).length > 200) {
+            return res.status(400).json({ error: 'Укажите название шаблона (до 200 символов)' });
         }
         
         if (!Array.isArray(steps) || steps.length === 0) {
             return res.status(400).json({ error: 'Маршрут должен содержать хотя бы один шаг' });
         }
-        
-        const { VALID_ASSIGNEE_TYPES } = require('../services/assigneeResolver');
 
+        const ctx = await loadTemplateContext(req.userId);
+        const scope = validateScope(req.body.scope, '');
+        if (!TEMPLATE_SCOPE_SET.has(scope) || !canCreateScope(ctx, scope)) {
+            return res.status(403).json({ error: 'Недостаточно прав для создания такого шаблона' });
+        }
+        const departmentId = resolveWorkflowDepartment(ctx, req.body.departmentId, scope);
+        if (scope === 'department' && !departmentId) {
+            return res.status(400).json({ error: 'Для шаблона отдела нужен отдел' });
+        }
+        
         // Валидация и подготовка шагов
-        const preparedSteps = steps.map((s, i) => {
-            const assigneeType = s.assignee_type || 'user';
-            
-            if (!VALID_ASSIGNEE_TYPES.includes(assigneeType)) {
-                throw new Error(`Шаг ${i + 1}: некорректный тип назначения "${assigneeType}"`);
-            }
-            
-            // Проверяем, что нужное поле заполнено
-            if (assigneeType === 'user' && !s.assignee_user_id) {
-                throw new Error(`Шаг ${i + 1}: не выбран пользователь`);
-            }
-            if (assigneeType === 'post' && !s.assignee_post_id) {
-                throw new Error(`Шаг ${i + 1}: не выбрана должность`);
-            }
-            if (assigneeType === 'role' && !s.assignee_role_id) {
-                throw new Error(`Шаг ${i + 1}: не выбрана роль`);
-            }
-            
-            return {
-                id: s.id || uuidv4(),
-                order: i + 1,
-                type: s.type || 'approval',
-                assignee_type: assigneeType,
-                assignee_user_id: s.assignee_user_id || null,
-                assignee_post_id: s.assignee_post_id || null,
-                assignee_department_id: s.assignee_department_id || null,
-                assignee_role_id: s.assignee_role_id || null,
-                role_label: s.role_label || s.role || ''
-            };
-        });
+        const preparedSteps = prepareTemplateSteps(steps);
         
         const result = await query(
-            `INSERT INTO workflow_templates (name, description, steps, created_by)
-             VALUES ($1, $2, $3, $4)
+            `INSERT INTO workflow_templates (
+                name, description, steps, created_by, owner_user_id, department_id, scope
+             )
+             VALUES ($1, $2, $3, $4, $4, $5, $6)
              RETURNING *`,
             [
                 name.trim(),
-                description,
+                String(description || ''),
                 JSON.stringify(preparedSteps),
-                req.userId
+                ctx.userId,
+                departmentId,
+                scope
             ]
         );
         
         res.status(201).json({ template: result.rows[0] });
     } catch (error) {
         console.error('Create workflow template error:', error);
-        res.status(400).json({ error: error.message });
+        res.status(error.statusCode || 400).json({ error: safeTemplateError(error) });
     }
 });
 
 // Обновление шаблона
 router.put('/workflow-templates/:id',
     authMiddleware,
-    checkDocumentPermission('manage_templates'),
     async (req, res) => {
     try {
-        const { id } = req.params;
+        const id = parsePositiveId(req.params.id);
+        if (!id) return res.status(404).json({ error: 'Шаблон не найден' });
         const { name, description, steps, is_active } = req.body;
         
         // Проверяем существование
@@ -273,14 +356,20 @@ router.put('/workflow-templates/:id',
         if (existing.rows.length === 0) {
             return res.status(404).json({ error: 'Шаблон не найден' });
         }
+
+        const current = existing.rows[0];
+        const ctx = await loadTemplateContext(req.userId);
+        if (!canManageTemplate(ctx, current)) {
+            return res.status(403).json({ error: 'Нет прав на изменение шаблона' });
+        }
         
         const updates = [];
         const values = [];
         let idx = 1;
         
         if (name !== undefined) {
-            if (!name || name.trim() === '') {
-                return res.status(400).json({ error: 'Название не может быть пустым' });
+            if (!name || name.trim() === '' || String(name).length > 200) {
+                return res.status(400).json({ error: 'Название не может быть пустым или длиннее 200 символов' });
             }
             updates.push(`name = $${idx++}`);
             values.push(name.trim());
@@ -296,37 +385,7 @@ router.put('/workflow-templates/:id',
                 return res.status(400).json({ error: 'Маршрут должен содержать хотя бы один шаг' });
             }
             
-            const { VALID_ASSIGNEE_TYPES } = require('../services/assigneeResolver');
-            
-            const preparedSteps = steps.map((s, i) => {
-                const assigneeType = s.assignee_type || 'user';
-                
-                if (!VALID_ASSIGNEE_TYPES.includes(assigneeType)) {
-                    throw new Error(`Шаг ${i + 1}: некорректный тип назначения`);
-                }
-                
-                if (assigneeType === 'user' && !s.assignee_user_id) {
-                    throw new Error(`Шаг ${i + 1}: не выбран пользователь`);
-                }
-                if (assigneeType === 'post' && !s.assignee_post_id) {
-                    throw new Error(`Шаг ${i + 1}: не выбрана должность`);
-                }
-                if (assigneeType === 'role' && !s.assignee_role_id) {
-                    throw new Error(`Шаг ${i + 1}: не выбрана роль`);
-                }
-                
-                return {
-                    id: s.id || uuidv4(),
-                    order: i + 1,
-                    type: s.type || 'approval',
-                    assignee_type: assigneeType,
-                    assignee_user_id: s.assignee_user_id || null,
-                    assignee_post_id: s.assignee_post_id || null,
-                    assignee_department_id: s.assignee_department_id || null,
-                    assignee_role_id: s.assignee_role_id || null,
-                    role_label: s.role_label || s.role || ''
-                };
-            });
+            const preparedSteps = prepareTemplateSteps(steps);
             
             updates.push(`steps = $${idx++}`);
             values.push(JSON.stringify(preparedSteps));
@@ -335,6 +394,21 @@ router.put('/workflow-templates/:id',
         if (is_active !== undefined) {
             updates.push(`is_active = $${idx++}`);
             values.push(is_active);
+        }
+
+        if (req.body.scope !== undefined || req.body.departmentId !== undefined) {
+            const nextScope = validateScope(req.body.scope, current.scope || 'personal');
+            if (!TEMPLATE_SCOPE_SET.has(nextScope) || !canCreateScope(ctx, nextScope)) {
+                return res.status(403).json({ error: 'Недостаточно прав для выбранной области шаблона' });
+            }
+            const departmentId = resolveWorkflowDepartment(ctx, req.body.departmentId, nextScope);
+            if (nextScope === 'department' && !departmentId) {
+                return res.status(400).json({ error: 'Для шаблона отдела нужен отдел' });
+            }
+            updates.push(`scope = $${idx++}`);
+            values.push(nextScope);
+            updates.push(`department_id = $${idx++}`);
+            values.push(departmentId);
         }
         
         if (updates.length === 0) {
@@ -354,17 +428,29 @@ router.put('/workflow-templates/:id',
         res.json({ template: result.rows[0] });
     } catch (error) {
         console.error('Update workflow template error:', error);
-        res.status(400).json({ error: error.message });
+        res.status(error.statusCode || 400).json({ error: safeTemplateError(error) });
     }
 });
 
 // Удаление шаблона
 router.delete('/workflow-templates/:id',
     authMiddleware,
-    checkDocumentPermission('manage_templates'),
     async (req, res) => {
     try {
-        const { id } = req.params;
+        const id = parsePositiveId(req.params.id);
+        if (!id) return res.status(404).json({ error: 'Шаблон не найден' });
+
+        const existing = await query(
+            `SELECT * FROM workflow_templates WHERE id = $1 AND deleted_at IS NULL`,
+            [id]
+        );
+        if (existing.rows.length === 0) {
+            return res.status(404).json({ error: 'Шаблон не найден' });
+        }
+        const ctx = await loadTemplateContext(req.userId);
+        if (!canManageTemplate(ctx, existing.rows[0])) {
+            return res.status(403).json({ error: 'Нет прав на удаление шаблона' });
+        }
         
         // Проверяем, используется ли шаблон в типах документов или шаблонах документов
         const usageCheck = await query(
@@ -399,17 +485,17 @@ router.delete('/workflow-templates/:id',
         res.json({ success: true, message: 'Шаблон удалён' });
     } catch (error) {
         console.error('Delete workflow template error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
 // Дублирование шаблона
 router.post('/workflow-templates/:id/duplicate',
     authMiddleware,
-    checkDocumentPermission('manage_templates'),
     async (req, res) => {
     try {
-        const { id } = req.params;
+        const id = parsePositiveId(req.params.id);
+        if (!id) return res.status(404).json({ error: 'Шаблон не найден' });
         const { name } = req.body;
         
         const existing = await query(
@@ -420,9 +506,14 @@ router.post('/workflow-templates/:id/duplicate',
         if (existing.rows.length === 0) {
             return res.status(404).json({ error: 'Шаблон не найден' });
         }
+
+        const ctx = await loadTemplateContext(req.userId);
+        if (!canViewTemplate(ctx, existing.rows[0])) {
+            return res.status(404).json({ error: 'Шаблон не найден' });
+        }
         
         const original = existing.rows[0];
-        const newName = name || `${original.name} (копия)`;
+        const newName = String(name || `${original.name} (копия)`).trim().slice(0, 200);
         
         // Генерируем новые ID для шагов
         const newSteps = (original.steps || []).map(s => ({
@@ -431,28 +522,41 @@ router.post('/workflow-templates/:id/duplicate',
         }));
         
         const result = await query(
-            `INSERT INTO workflow_templates (name, description, steps, created_by)
-             VALUES ($1, $2, $3, $4)
+            `INSERT INTO workflow_templates (
+                name, description, steps, created_by, owner_user_id, department_id, scope
+             )
+             VALUES ($1, $2, $3, $4, $4, $5, 'personal')
              RETURNING *`,
             [
-                newName.trim(),
+                newName,
                 original.description,
                 JSON.stringify(newSteps),
-                req.userId
+                ctx.userId,
+                ctx.departmentId
             ]
         );
         
         res.status(201).json({ template: result.rows[0] });
     } catch (error) {
         console.error('Duplicate workflow template error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
 // Увеличить счётчик использования
 router.post('/workflow-templates/:id/use', authMiddleware, async (req, res) => {
     try {
-        const { id } = req.params;
+        const id = parsePositiveId(req.params.id);
+        if (!id) return res.status(404).json({ error: 'Шаблон не найден' });
+
+        const ctx = await loadTemplateContext(req.userId);
+        const existing = await query(
+            `SELECT * FROM workflow_templates WHERE id = $1 AND deleted_at IS NULL`,
+            [id]
+        );
+        if (existing.rows.length === 0 || !canViewTemplate(ctx, existing.rows[0])) {
+            return res.status(404).json({ error: 'Шаблон не найден' });
+        }
         
         await query(
             `UPDATE workflow_templates SET usage_count = usage_count + 1 WHERE id = $1`,
@@ -462,14 +566,24 @@ router.post('/workflow-templates/:id/use', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Use workflow template error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
 // Получить документы, использующие этот шаблон
 router.get('/workflow-templates/:id/usage', authMiddleware, async (req, res) => {
     try {
-        const { id } = req.params;
+        const id = parsePositiveId(req.params.id);
+        if (!id) return res.status(404).json({ error: 'Шаблон не найден' });
+
+        const ctx = await loadTemplateContext(req.userId);
+        const existing = await query(
+            `SELECT * FROM workflow_templates WHERE id = $1 AND deleted_at IS NULL`,
+            [id]
+        );
+        if (existing.rows.length === 0 || !canViewTemplate(ctx, existing.rows[0])) {
+            return res.status(404).json({ error: 'Шаблон не найден' });
+        }
         
         // Типы документов
         const typesResult = await query(
@@ -502,7 +616,7 @@ router.get('/workflow-templates/:id/usage', authMiddleware, async (req, res) => 
         });
     } catch (error) {
         console.error('Get workflow template usage error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 

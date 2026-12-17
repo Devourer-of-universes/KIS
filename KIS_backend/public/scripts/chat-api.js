@@ -5,6 +5,7 @@ class ChatManager {
         this.currentFolderId = 'all';
         this.chats = [];
         this.messages = [];
+        this.pinnedMessages = [];
         this.files = [];      // Добавляем
         this.images = [];     // Добавляем
         this.ws = null;
@@ -157,15 +158,15 @@ class ChatManager {
             return;
         }
         
-        // Определяем URL WebSocket
+        // Определяем URL WebSocket. Токен передаётся в subprotocol, а не в query.
         const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const wsHost = window.location.host || 'localhost:3000';
-        const wsUrl = `${wsProtocol}//${wsHost}?token=${token}`;
+        const wsUrl = `${wsProtocol}//${wsHost}`;
         
-        console.log('🔌 Connecting to WebSocket:', wsUrl.replace(/token=[^&]+/, 'token=***'));
+        console.log('🔌 Connecting to WebSocket:', wsUrl);
         
         try {
-            this.ws = new WebSocket(wsUrl);
+            this.ws = new WebSocket(wsUrl, ['bearer', token]);
         } catch (error) {
             console.error('❌ WebSocket constructor error:', error);
             return;
@@ -286,6 +287,22 @@ class ChatManager {
                 }
                 break;
                 
+            case 'message-pinned':
+                if (data.message) {
+                    const pinned = data.message;
+                    const msg = this.messages.find(m => m.id === pinned.id);
+                    if (msg) {
+                        msg.is_pinned = pinned.is_pinned;
+                        msg.pinned_at = pinned.pinned_at;
+                        msg.pinned_by = pinned.pinned_by;
+                        this.renderMessages();
+                    }
+                    if (pinned.chat_id === this.currentChatId) {
+                        this.loadPinnedMessages(this.currentChatId);
+                    }
+                }
+                break;
+
             case 'message-read':
                 // Обновляем счётчик непрочитанных
                 if (data.chatId) {
@@ -624,9 +641,14 @@ class ChatManager {
         }
     }
     downloadFile(url, fileName) {
+        const safeUrl = this.safeUrl(url);
+        if (!safeUrl) {
+            if (typeof uiAlert === 'function') uiAlert('Некорректная ссылка на файл');
+            return;
+        }
         const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
+        a.href = safeUrl;
+        a.download = String(fileName || 'file').slice(0, 200);
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -709,7 +731,7 @@ class ChatManager {
                             </div>
                         `;
                     } else {
-                        originalHtml = `<div style="font-size: 14px; margin-top: 4px; white-space: pre-wrap;">${this.formatLinks(this.escapeHtml(origText))}</div>`;
+                        originalHtml = `<div style="font-size: 14px; margin-top: 4px; white-space: pre-wrap;">${this.formatLinks(origText)}</div>`;
                     }
                     
                     contentHtml = `
@@ -749,7 +771,7 @@ class ChatManager {
                         </div>
                     `;
                 } else {
-                    const formattedText = this.formatLinks(this.escapeHtml(msg.content));
+                    const formattedText = this.formatLinks(msg.content);
                     contentHtml = `<div class="message-text">${formattedText}</div>`;
                 }
             }
@@ -759,11 +781,11 @@ class ChatManager {
             const isMediaOnly = contentHtml.includes('class="message-image"') && !contentHtml.includes('forwarded-message');
             
             html += `
-                <div class="message ${isOwn ? 'sent' : 'received'}" data-message-id="${msg.id}" data-message-user="${msg.user_id}" data-message-content="${this.escapeHtml(msg.content)}">
+                <div class="message ${isOwn ? 'sent' : 'received'}${msg.is_pinned ? ' pinned' : ''}" data-message-id="${msg.id}" data-message-user="${msg.user_id}" data-message-pinned="${msg.is_pinned ? 'true' : 'false'}" data-message-content="${this.escapeHtml(msg.content)}">
                     <div class="message-content${isMediaOnly ? ' message-media-only' : ''}">
                         ${!isOwn ? `
                             <div class="message-av-container">
-                                <div class="message-avatar">${avatarHtml}</div>
+                                <div class="message-avatar" role="button" tabindex="0" onclick="chatManager.openUserProfileModal(${Number(msg.user_id) || 0})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();chatManager.openUserProfileModal(${Number(msg.user_id) || 0});}" title="Открыть профиль">${avatarHtml}</div>
                             </div>
                         ` : ''}
                         <div class="message-maincontent">
@@ -776,6 +798,7 @@ class ChatManager {
                             <div class="message-footer">
                                 <span class="message-time">${this.formatTime(msg.created_at)}</span>
                                 ${msg.is_edited ? '<span class="message-edited">(ред.)</span>' : ''}
+                                ${msg.is_pinned ? `<span class="message-pinned-label"><img src="../materials/icons8-закладка-лента-120.png" alt=""> Закреплено</span>` : ''}
                             </div>
                         </div>
                     </div>
@@ -786,6 +809,100 @@ class ChatManager {
         messagesContainer.innerHTML = html;
         messagesContainer.scrollTop = messagesContainer.scrollHeight;
     }
+
+    // Закреплённые сообщения отображаются отдельным блоком над историей чата
+    async loadPinnedMessages(chatId) {
+        if (!chatId) return;
+        try {
+            const result = await api.chats.getPinnedMessages(chatId);
+            this.pinnedMessages = result.messages || [];
+            this.renderPinnedMessages();
+        } catch (error) {
+            console.error('Failed to load pinned messages:', error);
+        }
+    }
+
+    pinnedMessagePreview(message) {
+        let text = String(message.content || '').trim();
+        let fallback = '';
+        if (text.startsWith('📷')) fallback = 'Изображение';
+        if (text.startsWith('📎')) fallback = 'Файл';
+        if (fallback) {
+            text = text.split('\n').slice(1).join(' ').replace(/\/uploads\/\S+/g, '').trim() || fallback;
+        }
+        text = text.replace(/\s+/g, ' ').trim();
+        if (!text) text = fallback || 'Сообщение';
+        return this.escapeHtml(text.slice(0, 160)) + (text.length > 160 ? '…' : '');
+    }
+
+    renderPinnedMessages() {
+        const panel = document.getElementById('pinnedMessagesPanel');
+        const list = document.getElementById('pinnedMessagesList');
+        const count = document.getElementById('pinnedMessagesCount');
+        if (!panel || !list) return;
+
+        if (!this.pinnedMessages.length) {
+            panel.hidden = true;
+            list.innerHTML = '';
+            return;
+        }
+
+        panel.hidden = false;
+        if (count) count.textContent = String(this.pinnedMessages.length);
+
+        list.innerHTML = this.pinnedMessages.map(message => {
+            const author = `${message.surname || ''} ${message.name || ''}`.trim() || 'Участник чата';
+            return `
+                <div class="pinned-message-card" data-message-id="${message.id}">
+                    <button type="button" class="pinned-message-jump" onclick="chatManager.focusPinnedMessage(${message.id})" title="Перейти к сообщению">
+                        <span class="pinned-message-author">${this.escapeHtml(author)}</span>
+                        <span class="pinned-message-text">${this.pinnedMessagePreview(message)}</span>
+                        <span class="pinned-message-time">${this.formatTime(message.created_at)}</span>
+                    </button>
+                    <button type="button" class="pinned-message-unpin" onclick="chatManager.toggleMessagePin(${message.id})" title="Открепить сообщение" aria-label="Открепить сообщение">
+                        <img src="../materials/icons8-закрыть-80.png" alt="">
+                    </button>
+                </div>
+            `;
+        }).join('');
+    }
+
+    focusPinnedMessage(messageId) {
+        const target = document.querySelector(`#messagesContainer .message[data-message-id="${messageId}"]`);
+        if (!target) {
+            showToast('Сообщение старше загруженной истории', 'info');
+            return;
+        }
+        this.focusMessage(messageId);
+    }
+
+    async toggleMessagePin(messageId) {
+        this.closeContextMenu();
+        const message = this.messages.find(m => m.id === messageId);
+        const wasPinned = Boolean(message?.is_pinned);
+        try {
+            const result = wasPinned
+                ? await api.chats.unpinMessage(messageId)
+                : await api.chats.pinMessage(messageId);
+            const pinData = result.message || {};
+
+            this.messages.forEach(m => {
+                if (m.id === messageId) {
+                    m.is_pinned = Boolean(pinData.is_pinned);
+                    m.pinned_at = pinData.pinned_at;
+                    m.pinned_by = pinData.pinned_by;
+                }
+            });
+
+            this.renderMessages();
+            await this.loadPinnedMessages(pinData.chat_id || this.currentChatId);
+            showToast(wasPinned ? 'Сообщение откреплено' : 'Сообщение закреплено', 'success');
+        } catch (error) {
+            console.error('Failed to change message pin:', error);
+            showToast('Не удалось изменить закрепление', 'error');
+        }
+    }
+
     // Показать контекстное меню для сообщения
     showContextMenu(event, messageId, isOwn, content) {
         event.preventDefault();
@@ -806,7 +923,13 @@ class ChatManager {
             overflow: hidden;
         `;
         
+        const message = this.messages.find(m => m.id === messageId);
+        const pinLabel = message?.is_pinned ? 'Открепить' : 'Закрепить';
+
         let menuItems = `
+            <div class="context-menu-item" onclick="chatManager.toggleMessagePin(${messageId})">
+                <img src="../materials/icons8-закладка-лента-120.png" class="ui-icon ui-icon-inline" alt=""> ${pinLabel}
+            </div>
             <div class="context-menu-item" onclick="chatManager.forwardMessage(${messageId})">
                 <img src="../materials/icons8-поделиться-96.png" class="ui-icon ui-icon-inline" alt=""> Переслать
             </div>
@@ -892,10 +1015,11 @@ class ChatManager {
                                 } else {
                                     const other = chat.participants?.find(p => p.id !== window.currentUser?.id);
                                     if (other) {
-                                        name = `${other.surname} ${other.name}`;
-                                        avatar = other.avatar_uri 
-                                            ? `<img src="${other.avatar_uri}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">` 
-                                            : (other.name?.[0] || '?');
+                                        name = `${other.surname || ''} ${other.name || ''}`.trim();
+                                        const avatarUrl = this.safeUrl(other.avatar_uri);
+                                        avatar = avatarUrl
+                                            ? `<img src="${this.escapeHtml(avatarUrl)}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">` 
+                                            : this.escapeHtml(other.name?.[0] || '?');
                                     }
                                 }
                                 
@@ -1181,10 +1305,10 @@ class ChatManager {
             <table class="media-files">
                 <tbody>
                     ${links.map(link => `
-                        <tr class="media-files-element" onclick="window.open('${link.url}', '_blank')">
+                        <tr class="media-files-element" data-url="${this.escapeHtml(link.url)}">
                             <td class="media-files-element-name">
                                 <span class="file-icon">🔗</span> 
-                                <span class="link-url">${this.escapeHtml(link.url.substring(0, 50))}${link.url.length > 50 ? '...' : ''}</span>
+                                <span class="link-url">${this.escapeHtml(String(link.url).substring(0, 50))}${String(link.url).length > 50 ? '...' : ''}</span>
                             </td>
                             <td class="media-files-element-senddate">${this.formatDate(link.date)}</td>
                         </tr>
@@ -1192,6 +1316,12 @@ class ChatManager {
                 </tbody>
             </table>
         `;
+        linksContainer.querySelectorAll('tr[data-url]').forEach(row => {
+            row.addEventListener('click', () => {
+                const safe = this.safeUrl(row.dataset.url);
+                if (safe) window.open(safe, '_blank', 'noopener,noreferrer');
+            });
+        });
     }
 
 
@@ -1216,10 +1346,15 @@ class ChatManager {
 
     // Метод для открытия просмотра изображения
     openImageViewer(url) {
+        const safe = this.safeUrl(url);
+        if (!safe) return;
         const modal = document.createElement('div');
         modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.9);z-index:10000;display:flex;align-items:center;justify-content:center;cursor:pointer;';
         modal.onclick = () => modal.remove();
-        modal.innerHTML = `<img src="${url}" style="max-width:90%;max-height:90%;border-radius:10px;object-fit:contain;">`;
+        const img = document.createElement('img');
+        img.src = safe;
+        img.style.cssText = 'max-width:90%;max-height:90%;border-radius:10px;object-fit:contain;';
+        modal.appendChild(img);
         document.body.appendChild(modal);
     }
 
@@ -1450,6 +1585,16 @@ class ChatManager {
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
     }
+
+    // Разрешаем только http(s) и локальные relatивные пути без обхода каталогов
+    safeUrl(value) {
+        if (typeof value !== 'string') return null;
+        const url = value.trim();
+        if (!url || /[\u0000-\u001f]/.test(url)) return null;
+        if (/^https?:\/\//i.test(url)) return url;
+        if (/^(\.\.?\/|\/)[^\\]*$/.test(url) && !url.includes('\\')) return url;
+        return null;
+    }
     // Показать модальное окно создания чата
     async showCreateChatModal() {
         const modal = document.getElementById('createChatModal');
@@ -1549,7 +1694,7 @@ class ChatManager {
         container.innerHTML = users.map(user => `
             <div class="user-item" data-user-id="${user.id}" onclick="chatManager.toggleUserSelection(${user.id})">
                 <input type="checkbox" id="user_${user.id}" class="user-checkbox">
-                <img src="${user.avatar_uri || '/materials/default-avatar.png'}" class="user-avatar-small" alt="avatar">
+                <img src="${this.escapeHtml(this.safeUrl(user.avatar_uri) || '/materials/default-avatar.png')}" class="user-avatar-small" alt="avatar">
                 <span class="user-name">${this.escapeHtml(user.surname)} ${this.escapeHtml(user.name)} (${this.escapeHtml(user.username)})</span>
             </div>
         `).join('');
@@ -1690,9 +1835,10 @@ class ChatManager {
         
         userListContainer.innerHTML = participants.map(user => {
             const avatarHtml = this.getAvatar(user.avatar_uri, user.name, user.surname);
+            const uid = Number(user.id) || 0;
             
             return `
-                <div class="user-item ${user.is_online ? 'online' : 'offline'}">
+                <div class="user-item ${user.is_online ? 'online' : 'offline'}" role="button" tabindex="0" onclick="chatManager.openUserProfileModal(${uid})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();chatManager.openUserProfileModal(${uid});}" title="Открыть профиль">
                     <div class="user-avatar" style="width: 40px; height: 40px;">${avatarHtml}</div>
                     <span class="user-name">${this.escapeHtml(user.surname)} ${this.escapeHtml(user.name)}</span>
                     ${user.id === currentUserId ? '<span class="user-badge">(Вы)</span>' : ''}
@@ -1723,8 +1869,9 @@ class ChatManager {
     }
 
     getAvatar(source, name, surname = '') {
-        if (source && source !== 'null' && source !== 'undefined' && source !== '') {
-            return `<img src="${this.escapeHtml(source)}" alt="avatar" data-letter="${this.escapeHtml(this.getAvatarInitial(name, surname))}" onerror="chatManager.avatarError(this)">`;
+        const safe = this.safeUrl(source);
+        if (safe) {
+            return `<img src="${this.escapeHtml(safe)}" alt="avatar" data-letter="${this.escapeHtml(this.getAvatarInitial(name, surname))}" onerror="chatManager.avatarError(this)">`;
         }
         return this.getAvatarFallback(name, surname);
     }
@@ -1745,10 +1892,17 @@ class ChatManager {
 
     // Для групповых чатов
     getGroupAvatar(chat) {
-        if (chat.avatar_uri && chat.avatar_uri !== 'null' && chat.avatar_uri !== '') {
-            return `<img src="${this.escapeHtml(chat.avatar_uri)}" alt="group" data-letter="👥" onerror="chatManager.avatarError(this)">`;
+        const safe = this.safeUrl(chat?.avatar_uri);
+        if (safe) {
+            return `<img src="${this.escapeHtml(safe)}" alt="group" data-letter="👥" onerror="chatManager.avatarError(this)">`;
         }
         return `<div class="avatar-letter">👥</div>`;
+    }
+
+    openUserProfileModal(userId) {
+        if (typeof window.openUserProfileModal === 'function') {
+            window.openUserProfileModal(userId);
+        }
     }
 
     resetChatView() {
@@ -1814,6 +1968,9 @@ class ChatManager {
 
         const chatInput = document.querySelector('.chat-input');
         if (chatInput) chatInput.style.display = 'none';
+
+        this.pinnedMessages = [];
+        this.renderPinnedMessages();
 
         document.querySelectorAll('.chat-list-element').forEach(el => el.classList.remove('active'));
         this.currentChatId = null;
@@ -1912,12 +2069,17 @@ class ChatManager {
                     avatarHtml = this.getAvatar(chat.avatar_uri, displayName);
                 }
 
+                const otherUserId = (!isSaved && otherUser?.id) ? Number(otherUser.id) : 0;
+                const profileAttrs = otherUserId
+                    ? ` role="button" tabindex="0" onclick="chatManager.openUserProfileModal(${otherUserId})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();chatManager.openUserProfileModal(${otherUserId});}" title="Открыть профиль"`
+                    : '';
+
                 if (chatNameHeader) chatNameHeader.textContent = displayName || 'Чат';
                 if (chatAvatar && avatarHtml) {
-                    chatAvatar.outerHTML = `<div class="chat-avatar" style="width: 50px; height: 50px;">${avatarHtml}</div>`;
+                    chatAvatar.outerHTML = `<div class="chat-avatar" style="width: 50px; height: 50px;"${profileAttrs}>${avatarHtml}</div>`;
                 }
                 if (sidebarAvatar && avatarHtml) {
-                    sidebarAvatar.outerHTML = `<div class="sidebar-avatar" style="width: 170px; height: 170px;">${avatarHtml}</div>`;
+                    sidebarAvatar.outerHTML = `<div class="sidebar-avatar" style="width: 170px; height: 170px;"${profileAttrs}>${avatarHtml}</div>`;
                 }
                 if (sidebarChatName) {
                     sidebarChatName.textContent = displayName || 'Чат';
@@ -1943,6 +2105,7 @@ class ChatManager {
         }
 
         await this.loadMessages(chatId);
+        await this.loadPinnedMessages(chatId);
         await this.markAsRead(chatId);
         await this.loadChatMedia(chatId);
 
@@ -2081,10 +2244,11 @@ class ChatManager {
         
         let html = '<div class="images-grid">';
         for (const img of images) {
-            const imageUrl = img.url || img.file_uri;
+            const imageUrl = this.safeUrl(img.url || img.file_uri);
+            if (!imageUrl) continue;
             const imageName = img.name || img.file_name;
             html += `
-                <div class="grid-image-item" data-url="${this.escapeHtml(imageUrl)}" onclick="chatManager.openImageViewerFromElement(this)">
+                <div class="grid-image-item" data-url="${this.escapeHtml(imageUrl)}">
                     <img src="${this.escapeHtml(imageUrl)}" alt="${this.escapeHtml(imageName)}" loading="lazy">
                 </div>
             `;
@@ -2092,6 +2256,9 @@ class ChatManager {
         html += '</div>';
         
         imagesContainer.innerHTML = html;
+        imagesContainer.querySelectorAll('.grid-image-item[data-url]').forEach(item => {
+            item.addEventListener('click', () => this.openImageViewer(item.dataset.url));
+        });
         console.log('✅ Images rendered');
     }
 
@@ -2112,14 +2279,17 @@ class ChatManager {
         }
         
         filesContainer.innerHTML = files.map(file => `
-            <tr class="media-files-element" onclick="chatManager.downloadFile('${file.url || file.file_uri}', '${file.name || file.file_name}')">
+            <tr class="media-files-element" data-url="${this.escapeHtml(file.url || file.file_uri)}" data-name="${this.escapeHtml(file.name || file.file_name)}">
                 <td class="media-files-element-name">
                     <span class="file-icon"><img src="../materials/icons8-документ-96.png" alt=""></span> ${this.escapeHtml(file.name || file.file_name)}
                 </td>
-                <td class="media-files-element-size">${file.size || '—'}</td>
+                <td class="media-files-element-size">${this.escapeHtml(String(file.size || '—'))}</td>
                 <td class="media-files-element-senddate">${this.formatDate(file.created_at || file.uploaded_at)}</td>
             </tr>
         `).join('');
+        filesContainer.querySelectorAll('tr[data-url]').forEach(row => {
+            row.addEventListener('click', () => this.downloadFile(row.dataset.url, row.dataset.name));
+        });
     }
 
     // Открытие изображения
@@ -2146,11 +2316,17 @@ class ChatManager {
 
     formatLinks(text) {
         if (!text) return '';
-        // Регулярное выражение для поиска URL
-        const urlRegex = /(https?:\/\/[^\s]+)/g;
-        return text.replace(urlRegex, (url) => {
-            return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="message-link">${url}</a>`;
-        });
+        const source = String(text);
+        const urlRegex = /(https?:\/\/[^\s<]+)/g;
+        let result = '';
+        let lastIndex = 0;
+        for (const match of source.matchAll(urlRegex)) {
+            const url = match[0];
+            result += this.escapeHtml(source.slice(lastIndex, match.index));
+            result += `<a href="${this.escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="message-link">${this.escapeHtml(url)}</a>`;
+            lastIndex = match.index + url.length;
+        }
+        return result + this.escapeHtml(source.slice(lastIndex));
     }
     // Получение аватара (если нет метода)
 
@@ -2793,7 +2969,7 @@ class ChatManager {
                 
                 inList.innerHTML = data.incoming.map(u => `
                     <div class="contact-item">
-                        <div class="contact-avatar">
+                        <div class="contact-avatar" role="button" tabindex="0" onclick="window.openUserProfileModal&&window.openUserProfileModal(${Number(u.id) || 0})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openUserProfileModal&&window.openUserProfileModal(${Number(u.id) || 0});}" title="Открыть профиль">
                             ${u.avatar_uri 
                                 ? `<img src="${u.avatar_uri}" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">` 
                                 : (u.name?.[0] || '?')}
@@ -2818,7 +2994,7 @@ class ChatManager {
                 
                 contactsList.innerHTML = data.contacts.map(u => `
                     <div class="contact-item">
-                        <div class="contact-avatar">
+                        <div class="contact-avatar" role="button" tabindex="0" onclick="window.openUserProfileModal&&window.openUserProfileModal(${Number(u.id) || 0})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openUserProfileModal&&window.openUserProfileModal(${Number(u.id) || 0});}" title="Открыть профиль">
                             ${u.avatar_uri 
                                 ? `<img src="${u.avatar_uri}" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">` 
                                 : (u.name?.[0] || '?')}
@@ -2935,7 +3111,7 @@ class ChatManager {
 
                 return `
                     <div class="contact-search-item">
-                        <div class="contact-avatar">
+                        <div class="contact-avatar" role="button" tabindex="0" onclick="window.openUserProfileModal&&window.openUserProfileModal(${Number(user.id) || 0})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openUserProfileModal&&window.openUserProfileModal(${Number(user.id) || 0});}" title="Открыть профиль">
                             ${user.avatar_uri 
                                 ? `<img src="${user.avatar_uri}" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">` 
                                 : (user.name?.[0] || '?')}
@@ -3083,9 +3259,48 @@ class ChatManager {
         const sidebarAvatar = document.querySelector('.sidebar-avatar');
         const sidebarChatName = document.querySelector('.sidebar-chatname');
 
+        const otherUserId = (!isGroup && !isSaved && other?.id) ? Number(other.id) : 0;
+        const profileAttrs = otherUserId
+            ? ` role="button" tabindex="0" onclick="chatManager.openUserProfileModal(${otherUserId})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();chatManager.openUserProfileModal(${otherUserId});}" title="Открыть профиль"`
+            : '';
+
         if (chatNameHeader) chatNameHeader.textContent = displayName;
-        if (chatAvatar && avatarHtml) chatAvatar.innerHTML = avatarHtml;
-        if (sidebarAvatar && avatarHtml) sidebarAvatar.innerHTML = avatarHtml;
+        if (chatAvatar && avatarHtml) {
+            chatAvatar.innerHTML = avatarHtml;
+            if (otherUserId) {
+                chatAvatar.setAttribute('role', 'button');
+                chatAvatar.setAttribute('tabindex', '0');
+                chatAvatar.setAttribute('title', 'Открыть профиль');
+                chatAvatar.onclick = () => this.openUserProfileModal(otherUserId);
+                chatAvatar.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.openUserProfileModal(otherUserId); } };
+                chatAvatar.style.cursor = 'pointer';
+            } else {
+                chatAvatar.removeAttribute('role');
+                chatAvatar.removeAttribute('tabindex');
+                chatAvatar.removeAttribute('title');
+                chatAvatar.onclick = null;
+                chatAvatar.onkeydown = null;
+                chatAvatar.style.cursor = '';
+            }
+        }
+        if (sidebarAvatar && avatarHtml) {
+            sidebarAvatar.innerHTML = avatarHtml;
+            if (otherUserId) {
+                sidebarAvatar.setAttribute('role', 'button');
+                sidebarAvatar.setAttribute('tabindex', '0');
+                sidebarAvatar.setAttribute('title', 'Открыть профиль');
+                sidebarAvatar.onclick = () => this.openUserProfileModal(otherUserId);
+                sidebarAvatar.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.openUserProfileModal(otherUserId); } };
+                sidebarAvatar.style.cursor = 'pointer';
+            } else {
+                sidebarAvatar.removeAttribute('role');
+                sidebarAvatar.removeAttribute('tabindex');
+                sidebarAvatar.removeAttribute('title');
+                sidebarAvatar.onclick = null;
+                sidebarAvatar.onkeydown = null;
+                sidebarAvatar.style.cursor = '';
+            }
+        }
         if (sidebarChatName) {
             sidebarChatName.textContent = displayName;
             sidebarChatName.style.fontSize = isGroup ? '24px' : '';
@@ -3121,6 +3336,7 @@ class ChatManager {
         const isOwner = me.role === 'owner';
         const isAdmin = me.role === 'admin';
         const canManage = isOwner || isAdmin;
+        const isGroup = !!chat.is_group;
         const isSaved = chat.name === 'Избранное';
         const avatarSrc = pending.avatarPreview || (pending.removeAvatar ? null : chat.avatar_uri);
         const avatarHtml = avatarSrc
@@ -3148,7 +3364,7 @@ class ChatManager {
 
             <div class="chat-settings-section">
                 <h4>Участники (${(data.participants || []).length})</h4>
-                ${canManage ? `<button class="buttonbase btn-secondary" onclick="chatManager.showAddParticipants()">+ Добавить пользователей</button>` : ''}
+                ${canManage && isGroup ? `<button class="buttonbase btn-secondary" onclick="chatManager.showAddParticipants()">+ Добавить пользователей</button>` : ''}
                 <div style="margin-top:10px;">
                     ${(data.participants || []).map(p => this.renderSettingsParticipant(p)).join('')}
                 </div>
@@ -3168,9 +3384,11 @@ class ChatManager {
 
     renderSettingsParticipant(p) {
         const roleLabel = p.is_owner ? 'Владелец' : p.role === 'admin' ? 'Администратор' : 'Участник';
-        const avatar = p.avatar_uri
+        const uid = Number(p.id) || 0;
+        const avatarInner = p.avatar_uri
             ? `<img src="${this.escapeHtml(p.avatar_uri)}" class="participant-avatar" alt="">`
             : `<div class="participant-avatar avatar-letter">${this.escapeHtml((p.name || '?')[0])}</div>`;
+        const avatar = `<span class="chat-settings-avatar-btn" role="button" tabindex="0" onclick="chatManager.openUserProfileModal(${uid})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();chatManager.openUserProfileModal(${uid});}" title="Открыть профиль">${avatarInner}</span>`;
         let actions = '';
         const isOwner = this.chatSettings?.participants?.find(x => x.is_me)?.role === 'owner';
         if (p.is_me) {
@@ -3295,6 +3513,10 @@ class ChatManager {
     }
 
     async showAddParticipants() {
+        if (!this.chatSettings?.chat?.is_group) {
+            await uiAlert('Добавлять участников можно только в групповой чат');
+            return;
+        }
         try {
             const result = await api.users.getAll();
             const users = result.users || result || [];

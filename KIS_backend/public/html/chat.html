@@ -7,6 +7,7 @@
     <link rel="icon" href="../materials/icons8-чат-96.png">
     <link rel="stylesheet" type="text/css" href="../styles/main.css" >
     <link rel="stylesheet" type="text/css" href="../styles/chat.css" >
+    <link rel="stylesheet" type="text/css" href="../styles/status-badges.css" >
     
 
 </head>
@@ -79,7 +80,7 @@
                         </div>
                     </a>
                     <div class="dropdown-divider"></div>
-                    <a href="../html/settings.html" class="dropdown-item">
+                    <a href="../html/profile.html#settings" class="dropdown-item">
                         <img src="../materials/icons8-настройки-96.png" alt="settings">
                         <span>Настройки</span>
                     </a>
@@ -177,6 +178,14 @@
                 </div>
 
                 <section class="chat-messages">
+                    <div class="pinned-messages-panel" id="pinnedMessagesPanel" hidden>
+                        <div class="pinned-messages-header">
+                            <img src="../materials/icons8-закладка-лента-120.png" alt="" class="ui-icon ui-icon-inline">
+                            <span>Закреплённые сообщения</span>
+                            <span class="badge-count" id="pinnedMessagesCount">0</span>
+                        </div>
+                        <div class="pinned-messages-list" id="pinnedMessagesList"></div>
+                    </div>
                     <div class="messages-container" id="messagesContainer">
                         <div class="empty-chat-placeholder">
                             <div class="empty-icon"><img src="../materials/icons8-сообщение-64.png" alt=""></div>

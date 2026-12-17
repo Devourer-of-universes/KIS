@@ -59,7 +59,7 @@ router.get('/reports', ...modView, async (req, res) => {
     res.json({ reports: result.rows, total: count.rows[0]?.total || 0, counts });
   } catch (error) {
     console.error('Get moderation reports error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
   }
 });
 
@@ -67,8 +67,8 @@ router.get('/reports', ...modView, async (req, res) => {
 router.get('/chats/:chatId/messages', ...modView, async (req, res) => {
   try {
     const chatId = parseInt(req.params.chatId);
-    const limit = Math.min(parseInt(req.query.limit) || 100, 200);
-    const offset = parseInt(req.query.offset) || 0;
+    const limit = Math.min(Math.max(parseInt(req.query.limit) || 100, 1), 200);
+    const offset = Math.min(Math.max(parseInt(req.query.offset) || 0, 0), 1000000);
 
     const chat = await query(`SELECT id, name, is_group, created_at FROM chats WHERE id = $1`, [chatId]);
     if (chat.rows.length === 0) return res.status(404).json({ error: 'Чат не найден' });
@@ -92,7 +92,7 @@ router.get('/chats/:chatId/messages', ...modView, async (req, res) => {
     res.json({ chat: chat.rows[0], participants: participants.rows, messages: messages.rows.reverse() });
   } catch (error) {
     console.error('Get moderation chat messages error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
   }
 });
 
@@ -130,7 +130,7 @@ router.put('/reports/:id', ...modManage, async (req, res) => {
     res.json({ success: true, report: result.rows[0] });
   } catch (error) {
     console.error('Update report error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
   }
 });
 
@@ -168,7 +168,7 @@ router.post('/warnings', ...modManage, async (req, res) => {
     res.json({ success: true, warning: warning.rows[0] });
   } catch (error) {
     console.error('Create warning error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
   }
 });
 
@@ -227,7 +227,7 @@ router.delete('/messages/:id', ...modManage, async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('Moderator delete message error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
   }
 });
 

@@ -5,8 +5,6 @@ const jwt = require('jsonwebtoken');
 // Регистрация
 const register = async (req, res) => {
     try {
-        console.log('📝 Registration request:', req.body);
-
         const { username, surname, name, patronymic, birthday, postId, departmentId, email, telNum, password } = req.body;
 
         // Проверка обязательных полей (postId и departmentId теперь НЕ обязательны)
@@ -52,7 +50,7 @@ const register = async (req, res) => {
         const token = jwt.sign(
             { id: user.id, username: user.username, email: user.email },
             process.env.JWT_SECRET,
-            { expiresIn: '7d' }
+            { expiresIn: '30d' }
         );
 
         console.log('✅ User registered:', user.username);
@@ -72,8 +70,6 @@ const register = async (req, res) => {
 // Логин
 const login = async (req, res) => {
     try {
-        console.log('🔐 Login request body:', req.body);
-
         const { emailOrUsername, password } = req.body;
 
         if (!emailOrUsername || !password) {
@@ -88,7 +84,7 @@ const login = async (req, res) => {
         
         if (user.rows.length === 0) {
             user = await query(
-                `SELECT * FROM users WHERE username = $1 AND deleted_at IS NULL`,
+                `SELECT * FROM users WHERE lower(username) = lower($1) AND deleted_at IS NULL`,
                 [emailOrUsername]
             );
         }
@@ -114,7 +110,7 @@ const login = async (req, res) => {
         const token = jwt.sign(
             { id: foundUser.id, username: foundUser.username, email: foundUser.email },
             process.env.JWT_SECRET,
-            { expiresIn: '7d' }
+            { expiresIn: '30d' }
         );
 
         // Обновляем последнюю активность
@@ -122,8 +118,8 @@ const login = async (req, res) => {
 
         // Сохраняем сессию
         await query(
-            `INSERT INTO sessions (user_id, token, application, ip_address, user_agent)
-             VALUES ($1, $2, $3, $4, $5)`,
+            `INSERT INTO sessions (user_id, token, application, ip_address, user_agent, is_current, is_active, started_at, expires_at)
+             VALUES ($1, $2, $3, $4, $5, true, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '1 hour')`,
             [foundUser.id, token, 'web', req.ip || 'unknown', req.headers['user-agent'] || 'unknown']
         );
         // После успешного логина

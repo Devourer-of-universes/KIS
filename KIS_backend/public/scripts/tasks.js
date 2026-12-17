@@ -17,14 +17,15 @@ const btn_tasks_archive = document.querySelector('#top-menu-btn-tasks-archive');
 
 // Обработчики кнопок
 
-btn_tasks_last.addEventListener('click', (e) => { e.stopPropagation(); openWindow('base-section-task-last'); loadRecentTasks();});
-btn_tasks_at_work.addEventListener('click', (e) => { e.stopPropagation(); openWindow('base-section-task-at-work'); loadActiveTasks();});
+btn_tasks_last.addEventListener('click', (e) => { e.stopPropagation(); taskListFilters.recent = null; openWindow('base-section-task-last'); loadRecentTasks();});
+btn_tasks_at_work.addEventListener('click', (e) => { e.stopPropagation(); taskListFilters.active = null; openWindow('base-section-task-at-work'); loadActiveTasks();});
 btn_tasks_new.addEventListener('click', (e) => { e.stopPropagation(); openTaskTypeSelector();});
-btn_tasks_archive.addEventListener('click', (e) => { e.stopPropagation(); openWindow('base-section-task-archive'); loadArchivedTasks();});
+btn_tasks_archive.addEventListener('click', (e) => { e.stopPropagation(); taskListFilters.archived = null; openWindow('base-section-task-archive'); loadArchivedTasks();});
 // - Глобальные переменные (currentCalendarDate, calendarEvents, currentTasks и т.д.)
 
 let currentTasks = [];
 let userTemplates = [];
+let templateCapabilities = { create_department: false, create_all: false };
 let currentTemplateFields = [];
 let editingFieldIndex = null;
 let dragStartIndex = null;
@@ -393,6 +394,12 @@ function renderCommentsFull(comments) {
         document.getElementById('taskTitleFull').focus();
         return;
     }
+    if (window.KISValidation && !window.KISValidation.ensureDateOrder(
+        document.getElementById('taskStartDateFull'),
+        document.getElementById('taskDueDateFull'),
+        'Дата начала задачи',
+        'срок выполнения'
+    )) return;
     
     try {
         const token = localStorage.getItem('token');
@@ -655,6 +662,12 @@ function closeQuickCreateTaskModal() {
         showToast('Введите название задачи', 'error');
         return;
     }
+    if (window.KISValidation && !window.KISValidation.ensureDateOrder(
+        document.getElementById('quickTaskStart'),
+        document.getElementById('quickTaskDue'),
+        'Дата начала задачи',
+        'срок выполнения'
+    )) return;
     
     try {
         const token = localStorage.getItem('token');
@@ -716,16 +729,16 @@ function closeQuickCreateTaskModal() {
 }
 function updateStatusBadge(status) {
     const badge = document.getElementById('taskStatusBadge');
+    if (!badge) return;
     const statusMap = {
-        pending: { label: '⏳ Ожидает', color: '#f59e0b' },
-        in_progress: { label: 'В работе', color: '#3b82f6' },
-        completed: { label: 'Выполнена', color: '#10b981' },
-        cancelled: { label: 'Отменена', color: '#ef4444' }
+        pending: { label: 'Ожидает', className: 'status-pending' },
+        in_progress: { label: 'В работе', className: 'status-in_progress' },
+        completed: { label: 'Выполнена', className: 'status-completed' },
+        cancelled: { label: 'Отменена', className: 'status-cancelled' }
     };
     const info = statusMap[status] || statusMap.pending;
     badge.textContent = info.label;
-    badge.style.background = info.color;
-    badge.style.color = 'white';
+    badge.className = 'task-status-badge ' + info.className;
 }
 function updateProgressDisplay(value) {
     document.getElementById('progressValue').textContent = value + '%';
@@ -1191,6 +1204,12 @@ function initTaskEditorHandlers() {
         if (response.ok) {
             const data = await response.json();
             userTemplates = data.templates || [];
+            if (data.capabilities && typeof data.capabilities === 'object') {
+                templateCapabilities = {
+                    create_department: data.capabilities.create_department === true,
+                    create_all: data.capabilities.create_all === true
+                };
+            }
             renderUserTemplates();
         }
     } catch (error) {
@@ -1202,27 +1221,31 @@ function initTaskEditorHandlers() {
 // Отрисовка списка шаблонов в секции выбора
 function renderUserTemplates() {
     const container = document.getElementById('userTemplatesList');
+    const section = document.getElementById('userTemplatesSection');
     if (!container) return;
     
     if (userTemplates.length === 0) {
         container.innerHTML = '';
+        if (section) section.hidden = true;
         return;
     }
+    if (section) section.hidden = false;
     
-    container.innerHTML = `
-        <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #eef2f6;">
-            <h4 style="margin: 0 0 10px 0; font-size: 14px; color: #666;">Мои шаблоны</h4>
-        </div>
-    ` + userTemplates.map(template => `
-        <button class="type-list-elem" data-template-id="${template.id}" onclick="openTaskFromTemplate(${template.id})">
-            <div class="type-icon"></div>
-            <h4>${escapeHtml(template.name)}</h4>
-            <p class="type-desc">${escapeHtml(template.description || 'Пользовательский шаблон')}</p>
-            <div style="font-size: 11px; color: #999; margin-top: 8px;">
-                ${template.is_shared ? 'Общий для отдела' : 'Личный'} | Использован ${template.usage_count || 0} раз
+    container.innerHTML = userTemplates.map(template => {
+        const scope = template.scope || (template.type === 'system' ? 'all' : (template.is_shared ? 'department' : 'personal'));
+        const scopeLabel = scope === 'all' ? 'Общий' : (scope === 'department' ? 'Для отдела' : 'Личный');
+        const usage = Number(template.usage_count) || 0;
+        return `
+        <button class="type-list-elem type-selector-card" data-template-id="${template.id}" onclick="openTaskFromTemplate(${template.id})">
+            <div class="type-selector-card-icon"><img src="../materials/icons8-шаблон-64.png" alt=""></div>
+            <div class="type-selector-card-body">
+                <h4>${escapeHtml(template.name)}</h4>
+                <p class="type-desc">${escapeHtml(template.description || 'Пользовательский шаблон')}</p>
+                <span class="type-selector-card-meta">${scopeLabel} · ${usage} исп.</span>
             </div>
         </button>
-    `).join('');
+    `;
+    }).join('');
 }
 // - openTaskTypeSelector()
 // Открытие секции выбора типа
@@ -1803,6 +1826,15 @@ function initTaskEditorHandlers() {
 
 // Управление шаблонами
  async function openManageTemplates() {
+    // Единая витрина шаблонов заменяет старое модальное управление.
+    if (window.KisTemplates && typeof window.KisTemplates.openLibrary === 'function') {
+        await window.KisTemplates.openLibrary();
+        if (typeof window.KisTemplates.reload === 'function') {
+            await window.KisTemplates.reload();
+        }
+        return;
+    }
+
     await loadUserTemplates();
     
     const container = document.getElementById('templatesListContainer');
@@ -2574,6 +2606,7 @@ function openTemplateBuilder(templateId = null) {
     }
     
     updateDeadlineFieldsVisibility();
+    syncBuilderSharedVisibility();
     
     // Закрываем секцию выбора и открываем конструктор
     closeWindow('base-section-task-new-typeselector');
@@ -2586,6 +2619,26 @@ function closeTemplateBuilder() {
     // Возвращаемся к выбору шаблонов
     openWindow('base-section-task-new-typeselector');
 }
+// - syncBuilderSharedVisibility()
+// Скрываем «доступен всем в отделе», если у пользователя нет такого права
+function syncBuilderSharedVisibility() {
+    const label = document.getElementById('builderIsSharedLabel');
+    const checkbox = document.getElementById('builderIsShared');
+    if (!label || !checkbox) return;
+
+    const canShare = templateCapabilities.create_department === true;
+    const editing = currentEditingTemplateId
+        ? userTemplates.find(t => t.id === currentEditingTemplateId)
+        : null;
+    const keepExistingShared = Boolean(editing && editing.is_shared);
+
+    label.style.display = (canShare || keepExistingShared) ? '' : 'none';
+    checkbox.disabled = !canShare;
+    if (!canShare) {
+        checkbox.checked = keepExistingShared;
+    }
+}
+
 // - updateDeadlineFieldsVisibility()
 // Обновление видимости полей срока
 function updateDeadlineFieldsVisibility() {
@@ -3101,7 +3154,9 @@ function renderPreviewField(field) {
  async function saveTemplateFromBuilder() {
     const name = document.getElementById('builderTemplateName')?.value.trim();
     const description = document.getElementById('builderTemplateDesc')?.value;
-    const isShared = document.getElementById('builderIsShared')?.checked || false;
+    const isShared = templateCapabilities.create_department === true
+        ? (document.getElementById('builderIsShared')?.checked || false)
+        : undefined;
     const defaultPriority = document.getElementById('builderDefaultPriority')?.value;
     const deadlineType = document.getElementById('builderDeadlineType')?.value;
     
@@ -3323,6 +3378,12 @@ let allTemplates = {
         if (tasksRes.ok) {
             const data = await tasksRes.json();
             allTemplates.tasks = data.templates || [];
+            if (data.capabilities && typeof data.capabilities === 'object') {
+                templateCapabilities = {
+                    create_department: data.capabilities.create_department === true,
+                    create_all: data.capabilities.create_all === true
+                };
+            }
         }
         
         // TODO: Загружаем шаблоны документов (когда будут готовы)
@@ -3399,10 +3460,27 @@ function renderTemplatesGrid() {
 // - openTemplateTypeSelector()
 // Открытие выбора типа шаблона для создания
 function openTemplateTypeSelector() {
-    document.getElementById('createTaskTemplateBtn').onclick = () => {
-        closeTemplateTypeModal();
-        openTemplateBuilder();
-    };
+    const taskBtn = document.getElementById('createTaskTemplateBtn');
+    if (taskBtn) {
+        taskBtn.onclick = () => {
+            closeTemplateTypeModal();
+            openTemplateBuilder();
+        };
+    }
+    const documentBtn = document.getElementById('createDocumentTemplateBtn');
+    if (documentBtn) {
+        documentBtn.onclick = () => {
+            closeTemplateTypeModal();
+            window.location.href = '/html/docflow.html?tab=templates';
+        };
+    }
+    const workflowBtn = document.getElementById('createWorkflowTemplateBtn');
+    if (workflowBtn) {
+        workflowBtn.onclick = () => {
+            closeTemplateTypeModal();
+            window.location.href = '/html/docflow.html?tab=workflows';
+        };
+    }
     openModal('templateTypeModal');
 }
 
@@ -3416,8 +3494,12 @@ function createNewTemplate(type) {
     
     if (type === 'task') {
         openTemplateBuilder();
+    } else if (type === 'document') {
+        window.location.href = '/html/docflow.html?tab=templates';
+    } else if (type === 'workflow') {
+        window.location.href = '/html/docflow.html?tab=workflows';
     } else {
-        showToast('Этот тип шаблонов пока в разработке', 'info');
+        showToast('Этот тип шаблонов пока недоступен', 'info');
     }
 }
 // - editTemplate()
@@ -3434,6 +3516,11 @@ function createNewTemplate(type) {
                 const data = await response.json();
                 const template = data.template;
                 if (template) {
+                    // Сборник шаблонов может открыть редактор раньше,
+                    // чем список шаблонов будет загружен в type-selector.
+                    const cachedIndex = userTemplates.findIndex(item => Number(item.id) === Number(template.id));
+                    if (cachedIndex >= 0) userTemplates[cachedIndex] = template;
+                    else userTemplates.push(template);
                     openTemplateBuilder(templateId);
                 }
             }
@@ -3569,6 +3656,10 @@ function addCustomFieldsToForm(fields) {
 // - initTemplatesSection()
 // Инициализация обработчиков секции шаблонов
 function initTemplatesSection() {
+    if (window.KisTemplates && typeof window.KisTemplates.init === 'function') {
+        window.KisTemplates.init();
+        return;
+    }
     const templatesBtn = document.getElementById('top-menu-btn-templates');
     if (templatesBtn) {
         templatesBtn.addEventListener('click', () => {
@@ -3987,7 +4078,7 @@ function renderUserSelectorList() {
                         ${user.email ? ` | ${escapeHtml(user.email)}` : ''}
                     </div>
                 </div>
-                <div class="user-badge">${user.role_id === 1 ? 'Админ' : 'Пользователь'}</div>
+                <div class="user-badge">${user.role_id === 1 ? 'Администратор' : 'Пользователь'}</div>
             </div>
         `;
     }).join('');
@@ -4143,19 +4234,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });   
     // Обработчики для шаблонов
     const createTemplateBtn = document.getElementById('createTemplateBtn');
-        if (createTemplateBtn) {
-            createTemplateBtn.onclick = () => {
-                if (typeof openTemplateBuilder === 'function') {
-                    openTemplateBuilder();
-                } else {
-                    console.error('openTemplateBuilder is not defined');
-                }
-            };
-        }
+    if (createTemplateBtn) {
+        createTemplateBtn.onclick = () => {
+            closeWindow('base-section-task-new-typeselector');
+            if (typeof openTemplateTypeSelector === 'function') {
+                openTemplateTypeSelector();
+            } else if (typeof openTemplateBuilder === 'function') {
+                openTemplateBuilder();
+            }
+        };
+    }
     
     const manageTemplatesBtn = document.getElementById('manageTemplatesBtn');
     if (manageTemplatesBtn) {
-        manageTemplatesBtn.onclick = openManageTemplates;
+        manageTemplatesBtn.onclick = () => {
+            closeWindow('base-section-task-new-typeselector');
+            openManageTemplates();
+        };
     }
     
     const saveTemplateBtn = document.getElementById('saveTemplateBtn');
@@ -4182,20 +4277,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const searchInput = document.getElementById('taskTypeSearch');
     if (searchInput) {
         searchInput.addEventListener('input', (e) => {
-            const searchText = e.target.value.toLowerCase();
-            const types = document.querySelectorAll('#taskTypeList .type-list-elem');
-            types.forEach(type => {
-                const title = type.querySelector('h4')?.textContent.toLowerCase() || '';
-                const desc = type.querySelector('.type-desc')?.textContent.toLowerCase() || '';
-                if (title.includes(searchText) || desc.includes(searchText)) {
-                    type.style.display = 'flex';
-                } else {
-                    type.style.display = 'none';
-                }
+            const searchText = e.target.value.trim().toLowerCase();
+            document.querySelectorAll('#taskTypeList .type-list-elem, #userTemplatesList .type-list-elem').forEach(card => {
+                const title = card.querySelector('h4')?.textContent.toLowerCase() || '';
+                const desc = card.querySelector('.type-desc')?.textContent.toLowerCase() || '';
+                const matches = !searchText || title.includes(searchText) || desc.includes(searchText);
+                card.style.display = matches ? 'flex' : 'none';
             });
+            const userSection = document.getElementById('userTemplatesSection');
+            const userList = document.getElementById('userTemplatesList');
+            if (userSection && userList && userList.children.length) {
+                const hasVisible = Array.from(userList.querySelectorAll('.type-list-elem'))
+                    .some(card => card.style.display !== 'none');
+                userSection.hidden = !hasVisible;
+            }
         });
     }
-    const hasTaskDeepLink = new URLSearchParams(window.location.search).has('taskId') || new URLSearchParams(window.location.search).has('id');
+    const hasTaskDeepLink = new URLSearchParams(window.location.search).has('taskId') || new URLSearchParams(window.location.search).has('id') || new URLSearchParams(window.location.search).has('filter');
     const defaultWindow = document.getElementById('base-section-dashboard') || document.getElementById('base-section-task-last');
     if (defaultWindow) {
         openWindow(defaultWindow.id);
@@ -4212,7 +4310,9 @@ document.addEventListener('DOMContentLoaded', () => {
     initUserSelectorHandlers();
     initTemplatesSection();
     initTaskFromTemplateHandlers();
-    loadAttentionDocuments();
+    if (typeof loadAttentionDocuments === 'function') {
+        loadAttentionDocuments();
+    }
     setTimeout(() => {
         if (document.getElementById('miniCalendar')) {
             renderMiniCalendar();
@@ -4451,10 +4551,119 @@ function renderTasksTable(tbody, tasks, mode) {
 
 // Хранилище данных таблиц
 const tableData = {
-    recent: { tasks: [], sort: { field: null, direction: null } },
-    active: { tasks: [], sort: { field: null, direction: null } },
-    archived: { tasks: [], sort: { field: null, direction: null } }
+    recent: { tasks: [], originalTasks: [], sort: { field: null, direction: null } },
+    active: { tasks: [], originalTasks: [], sort: { field: null, direction: null } },
+    archived: { tasks: [], originalTasks: [], sort: { field: null, direction: null } }
 };
+window.tableData = tableData;
+
+// Активный статусный фильтр списка (устанавливается переходами со статистики на главной)
+const taskListFilters = { recent: null, active: null, archived: null };
+const TASK_LIST_FILTER_LABELS = {
+    in_progress: 'В работе',
+    pending: 'Ожидают',
+    overdue: 'Просроченные',
+    completed: 'Выполненные',
+    cancelled: 'Отменённые',
+    active: 'Активные'
+};
+
+function taskMatchesListFilter(task, filter) {
+    if (!filter || filter === 'all') return true;
+    if (filter === 'overdue') {
+        if (!task || task.status === 'completed' || task.status === 'cancelled') return false;
+        if (!task.due_date) return false;
+        const due = new Date(task.due_date).getTime();
+        return Number.isFinite(due) && due < Date.now();
+    }
+    if (filter === 'active') {
+        return task.status === 'pending' || task.status === 'in_progress';
+    }
+    return task.status === filter;
+}
+
+function renderTaskListFilterBanner(mode) {
+    const banner = document.getElementById(`${mode}TasksFilterBanner`);
+    const text = document.getElementById(`${mode}TasksFilterText`);
+    const filter = taskListFilters[mode];
+    if (!banner) return;
+    if (filter) {
+        if (text) text.textContent = TASK_LIST_FILTER_LABELS[filter] || filter;
+        banner.style.display = 'flex';
+    } else {
+        banner.style.display = 'none';
+    }
+}
+
+// Применяет активный статусный фильтр и текущий поиск к исходным данным
+function applyFiltersAndRender(mode) {
+    const data = tableData[mode];
+    if (!data) return;
+    const source = Array.isArray(data.originalTasks) && data.originalTasks.length
+        ? data.originalTasks
+        : (data.tasks || []);
+    const searchInput = document.getElementById(`${mode}TasksSearch`);
+    const searchText = searchInput ? searchInput.value.toLowerCase().trim() : '';
+
+    let filtered = source.filter(task => taskMatchesListFilter(task, taskListFilters[mode]));
+
+    if (searchText) {
+        filtered = filtered.filter(task => {
+            const title = (task.title || '').toLowerCase();
+            const assignee = (task.assignee_surname ? `${task.assignee_surname} ${task.assignee_name}` : '').toLowerCase();
+            const creator = (task.creator_surname ? `${task.creator_surname} ${task.creator_name}` : '').toLowerCase();
+            const id = String(task.id);
+            const status = (task.status || '').toLowerCase();
+            return title.includes(searchText) ||
+                assignee.includes(searchText) ||
+                creator.includes(searchText) ||
+                id.includes(searchText) ||
+                status.includes(searchText);
+        });
+    }
+
+
+    if (typeof window.advancedSearchMatches === 'function') {
+        const advKey = mode + 'Tasks';
+        filtered = filtered.filter(task => window.advancedSearchMatches(advKey, task));
+    }
+    const sort = data.sort;
+    if (sort.field && sort.direction) {
+        filtered = [...filtered].sort((a, b) => {
+            let valA = getFieldValue(a, sort.field);
+            let valB = getFieldValue(b, sort.field);
+            if (typeof valA === 'string') valA = valA.toLowerCase();
+            if (typeof valB === 'string') valB = valB.toLowerCase();
+            if (valA === valB) return 0;
+            if (sort.direction === 'asc') return valA > valB ? 1 : -1;
+            return valA < valB ? 1 : -1;
+        });
+    }
+
+    renderTasksTableWithSort(mode, filtered);
+    renderTaskListFilterBanner(mode);
+}
+
+function clearTaskListFilter(mode) {
+    taskListFilters[mode] = null;
+    applyFiltersAndRender(mode);
+}
+window.clearTaskListFilter = clearTaskListFilter;
+window.applyFiltersAndRender = applyFiltersAndRender;
+
+// Устанавливает фильтр и открывает нужную секцию со списком задач
+function applyTaskListFilter(filter) {
+    if (!filter) return;
+    const mode = (filter === 'completed' || filter === 'cancelled') ? 'archived' : 'active';
+    taskListFilters[mode] = filter;
+    const sectionId = mode === 'archived' ? 'base-section-task-archive' : 'base-section-task-at-work';
+    if (typeof openWindow === 'function') openWindow(sectionId);
+    const loader = mode === 'archived' ? loadArchivedTasks() : loadActiveTasks();
+    Promise.resolve(loader)
+        .catch(err => console.error('Task list filter load error:', err))
+        .then(() => applyFiltersAndRender(mode));
+}
+window.applyTaskListFilter = applyTaskListFilter;
 
 // Сортировка таблицы
 function sortTasks(mode, field) {
@@ -4646,60 +4855,7 @@ function renderTasksTableWithSort(mode, tasks) {
 
 // Поиск по таблице
 function filterTasks(mode) {
-    const searchInput = document.getElementById(`${mode}TasksSearch`);
-    if (!searchInput) return;
-    
-    const searchText = searchInput.value.toLowerCase().trim();
-    
-    // Получаем ИСХОДНЫЕ данные, а не уже отфильтрованные
-    const data = tableData[mode];
-    if (!data || !data.originalTasks) {
-        // Если originalTasks нет — используем tasks
-        const tasks = data?.tasks || [];
-        data.originalTasks = [...tasks];
-    }
-    
-    // Берём всегда исходные данные
-    const allTasks = data.originalTasks || data.tasks || [];
-    let filtered = allTasks;
-    
-    // Если есть текст поиска — фильтруем
-    if (searchText) {
-        filtered = allTasks.filter(task => {
-            const title = (task.title || '').toLowerCase();
-            const assignee = (task.assignee_surname ? `${task.assignee_surname} ${task.assignee_name}` : '').toLowerCase();
-            const creator = (task.creator_surname ? `${task.creator_surname} ${task.creator_name}` : '').toLowerCase();
-            const id = String(task.id);
-            const status = (task.status || '').toLowerCase();
-            
-            return title.includes(searchText) || 
-                   assignee.includes(searchText) || 
-                   creator.includes(searchText) || 
-                   id.includes(searchText) ||
-                   status.includes(searchText);
-        });
-    }
-    
-    // Применяем текущую сортировку
-    const sort = data.sort;
-    if (sort.field && sort.direction) {
-        filtered.sort((a, b) => {
-            let valA = getFieldValue(a, sort.field);
-            let valB = getFieldValue(b, sort.field);
-            
-            if (typeof valA === 'string') valA = valA.toLowerCase();
-            if (typeof valB === 'string') valB = valB.toLowerCase();
-            
-            if (valA === valB) return 0;
-            if (sort.direction === 'asc') {
-                return valA > valB ? 1 : -1;
-            } else {
-                return valA < valB ? 1 : -1;
-            }
-        });
-    }
-    
-    renderTasksTableWithSort(mode, filtered);
+    applyFiltersAndRender(mode);
 }
 
 // Очистка поиска
@@ -4729,10 +4885,9 @@ function clearSearch(mode) {
             
             // Сохраняем ИСХОДНЫЕ данные
             tableData.recent.originalTasks = [...tasks];
-            tableData.recent.tasks = tasks;
             tableData.recent.sort = { field: null, direction: null };
             
-            renderTasksTableWithSort('recent', tasks);
+            applyFiltersAndRender('recent');
             updateSortIcons('recent', null, null);
         } else {
             tbody.innerHTML = '<tr><td colspan="8" class="loading-row">Ошибка загрузки</td></tr>';
@@ -4758,9 +4913,9 @@ function clearSearch(mode) {
         if (response.ok) {
             const data = await response.json();
             const tasks = data.tasks || [];
-            tableData.active.tasks = tasks;
+            tableData.active.originalTasks = [...tasks];
             tableData.active.sort = { field: null, direction: null };
-            renderTasksTableWithSort('active', tasks);
+            applyFiltersAndRender('active');
             updateSortIcons('active', null, null);
         } else {
             tbody.innerHTML = '<tr><td colspan="8" class="loading-row">Ошибка загрузки</td></tr>';
@@ -4784,9 +4939,9 @@ function clearSearch(mode) {
         if (response.ok) {
             const data = await response.json();
             const tasks = data.tasks || [];
-            tableData.archived.tasks = tasks;
+            tableData.archived.originalTasks = [...tasks];
             tableData.archived.sort = { field: null, direction: null };
-            renderTasksTableWithSort('archived', tasks);
+            applyFiltersAndRender('archived');
             updateSortIcons('archived', null, null);
         } else {
             tbody.innerHTML = '<tr><td colspan="7" class="loading-row">Ошибка загрузки</td></tr>';
@@ -4882,16 +5037,17 @@ function renderCustomFieldsForCreate(fields) {
                 break;
             case 'checkbox':
                 inputHtml = `
-                    <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer;">
-                        <input type="checkbox" id="${fieldId}"> ${escapeHtml(field.label)}
+                    <label class="task-checkbox-option">
+                        <input type="checkbox" id="${fieldId}">
+                        <span>Отметить</span>
                     </label>
                 `;
                 break;
             case 'user':
                 inputHtml = `
-                    <div style="display: flex; gap: 6px;">
-                        <input type="text" id="${fieldId}_display" class="task-input" placeholder="Выберите пользователя..." readonly style="flex: 1; cursor: pointer;">
-                        <button class="btn-primary" onclick="openUserSelectorForCustom('${fieldId}')" style="padding: 4px 12px; font-size: 12px;"></button>
+                    <div class="task-user-picker">
+                        <input type="text" id="${fieldId}_display" class="task-input" placeholder="Выберите пользователя..." readonly>
+                        <button type="button" class="buttonbase btn-outline" onclick="openUserSelectorForCustom('${fieldId}')">Выбрать</button>
                     </div>
                     <input type="hidden" id="${fieldId}" value="">
                 `;
@@ -4901,53 +5057,12 @@ function renderCustomFieldsForCreate(fields) {
         }
         
         return `
-            <div class="task-prop" style="grid-column: span 1;">
-                <label>${escapeHtml(field.label)}${field.required ? ' <span style="color: red;">*</span>' : ''}</label>
+            <div class="task-field">
+                <label class="task-field-label">${escapeHtml(field.label)}${field.required ? ' <span class="task-required">*</span>' : ''}</label>
                 ${inputHtml}
             </div>
         `;
     }).join('');
-}
-function renderViewCustomFields(task) {
-    const container = document.getElementById('taskViewCustomFieldsContainer');
-    const section = document.getElementById('taskViewCustomFields');
-    
-    if (!container || !section) return;
-    
-    const customFields = task.custom_fields || {};
-    const keys = Object.keys(customFields);
-    
-    if (keys.length === 0) {
-        section.style.display = 'none';
-        return;
-    }
-    
-    section.style.display = 'block';
-    
-    // Собираем все ID пользователей из кастомных полей
-    const userIds = new Set();
-    keys.forEach(key => {
-        const value = customFields[key];
-        // Если значение — строка с числом (ID)
-        if (typeof value === 'string' && !isNaN(value) && value.trim() !== '') {
-            userIds.add(parseInt(value));
-        }
-        // Если массив чисел
-        if (Array.isArray(value)) {
-            value.forEach(id => {
-                if (!isNaN(id)) userIds.add(parseInt(id));
-            });
-        }
-    });
-    
-    // Если есть пользователи — загружаем их
-    if (userIds.size > 0) {
-        loadUsersByIds(Array.from(userIds), (usersMap) => {
-            renderCustomFieldsWithUsers(container, keys, customFields, usersMap);
-        });
-    } else {
-        renderCustomFieldsWithUsers(container, keys, customFields, {});
-    }
 }
 function renderCustomFieldsWithUsers(container, customFields, usersMap) {
     const keys = Object.keys(customFields);
@@ -5991,7 +6106,6 @@ function openTaskView(taskId) {
     currentViewTaskId = taskId;
     
     // Показываем загрузку
-    document.getElementById('taskViewTitle').textContent = '⏳ Загрузка...';
     document.getElementById('taskViewTitleDisplay').textContent = 'Загрузка...';
     
     openWindow('base-section-task-view');
@@ -6031,7 +6145,6 @@ function closeTaskView() {
 function renderTaskView(task) {
     window.currentViewTask = task;
     // Заголовок
-    document.getElementById('taskViewTitle').textContent = 'Задача';
     document.getElementById('taskViewId').textContent = `№${task.id}`;
     document.getElementById('taskViewTitleDisplay').textContent = task.title || 'Без названия';
     
@@ -6099,14 +6212,14 @@ function renderTaskView(task) {
 function updateViewStatusBadge(status) {
     const badge = document.getElementById('taskViewStatusBadge');
     const map = {
-        pending: { label: '⏳ Ожидает', style: 'background: #fef3c7; color: #d97706;' },
-        in_progress: { label: 'В работе', style: 'background: #dbeafe; color: #2563eb;' },
-        completed: { label: 'Выполнена', style: 'background: #d1fae5; color: #059669;' },
-        cancelled: { label: 'Отменена', style: 'background: #fee2e2; color: #dc2626;' }
+        pending: 'Ожидает',
+        in_progress: 'В работе',
+        completed: 'Выполнена',
+        cancelled: 'Отменена'
     };
-    const info = map[status] || map.pending;
-    badge.textContent = info.label;
-    badge.style.cssText = info.style + ' padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;';
+    const safeStatus = map[status] ? status : 'pending';
+    badge.textContent = map[safeStatus];
+    badge.className = `task-view-badge status-${safeStatus}`;
 }
 
 function renderViewCustomFields(task) {
@@ -6339,7 +6452,27 @@ function renderViewComments(comments) {
 function handleTaskDeepLink() {
     try {
         const params = new URLSearchParams(window.location.search);
+        const filterRaw = params.get('filter');
         const taskIdRaw = params.get('taskId') || params.get('id');
+
+        // Переход со статистики на главной: ?filter=in_progress|pending|overdue|completed
+        if (!taskIdRaw && filterRaw) {
+            params.delete('filter');
+            const newQuery = params.toString();
+            const newUrl = window.location.pathname + (newQuery ? '?' + newQuery : '') + window.location.hash;
+            window.history.replaceState({}, '', newUrl);
+
+            setTimeout(() => {
+                if (typeof applyTaskListFilter === 'function') {
+                    applyTaskListFilter(filterRaw);
+                } else {
+                    if (typeof openWindow === 'function') openWindow('base-section-task-at-work');
+                    if (typeof loadActiveTasks === 'function') loadActiveTasks();
+                }
+            }, 0);
+            return;
+        }
+
         if (!taskIdRaw) return;
 
         const taskId = /^\d+$/.test(taskIdRaw) ? parseInt(taskIdRaw, 10) : taskIdRaw;
@@ -6370,3 +6503,35 @@ function handleTaskDeepLink() {
 }
 
 document.addEventListener('DOMContentLoaded', handleTaskDeepLink);
+
+// Прямые ссылки на конструктор шаблонов задач:
+//   tasks.html?editTemplate=<id>  — редактирование
+//   tasks.html?newTemplate=1       — создание
+function handleTemplateDeepLink() {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const editIdRaw = params.get('editTemplate');
+        const createNew = params.get('newTemplate') === '1';
+        if (!editIdRaw && !createNew) return;
+
+        params.delete('editTemplate');
+        params.delete('newTemplate');
+        const newQuery = params.toString();
+        const newUrl = window.location.pathname + (newQuery ? '?' + newQuery : '') + window.location.hash;
+        window.history.replaceState({}, '', newUrl);
+
+        const editId = editIdRaw && /^\d+$/.test(editIdRaw) ? parseInt(editIdRaw, 10) : editIdRaw;
+
+        setTimeout(() => {
+            if (editId && typeof editTemplate === 'function') {
+                editTemplate(editId, 'task');
+            } else if (createNew && typeof openTemplateBuilder === 'function') {
+                openTemplateBuilder();
+            }
+        }, 200);
+    } catch (error) {
+        console.error('Template deep link error:', error);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', handleTemplateDeepLink);

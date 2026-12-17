@@ -48,6 +48,7 @@ class Message {
             m.id, m.chat_id, m.user_id, 
             CASE WHEN m.is_deleted THEN '[Сообщение удалено]' ELSE m.content END as content,
             m.created_at, m.updated_at, m.is_edited, m.is_deleted,
+            m.is_pinned, m.pinned_at, m.pinned_by,
             m.readers,  -- ← Добавляем
             u.surname, u.name, u.avatar_uri,
             COALESCE(
@@ -69,6 +70,79 @@ class Message {
     );
     
     return result.rows.reverse();
+    }
+
+    // Список закреплённых сообщений чата (доступен всем участникам)
+    static async getPinnedMessages(chatId, userId, limit = 50) {
+        const participantCheck = await query(
+            `SELECT 1 FROM chat_participants WHERE chat_id = $1 AND user_id = $2`,
+            [chatId, userId]
+        );
+        if (participantCheck.rows.length === 0) {
+            throw new Error('Access denied');
+        }
+
+        const result = await query(
+            `SELECT
+                m.id, m.chat_id, m.user_id,
+                CASE WHEN m.is_deleted THEN '[Сообщение удалено]' ELSE m.content END as content,
+                m.created_at, m.updated_at, m.is_edited, m.is_deleted,
+                m.is_pinned, m.pinned_at, m.pinned_by,
+                u.surname, u.name, u.avatar_uri,
+                COALESCE(
+                    (SELECT json_agg(json_build_object(
+                        'id', a.id,
+                        'file_uri', a.file_uri,
+                        'file_name', a.file_name,
+                        'file_size', a.file_size,
+                        'file_type', a.file_type
+                    )) FROM message_attachments a WHERE a.message_id = m.id),
+                    '[]'::json
+                ) as attachments
+             FROM messages m
+             JOIN users u ON m.user_id = u.id
+             WHERE m.chat_id = $1 AND m.is_pinned = true AND m.is_deleted = false
+             ORDER BY m.pinned_at DESC NULLS LAST, m.id DESC
+             LIMIT $2`,
+            [chatId, limit]
+        );
+        return result.rows;
+    }
+
+    // Закрепление/открепление сообщения. Проверяем и сообщение, и участие в чате.
+    static async setPinned(messageId, userId, isPinned) {
+        return await transaction(async (client) => {
+            const messageResult = await client.query(
+                `SELECT m.id, m.chat_id, m.is_pinned, m.pinned_at, m.pinned_by
+                 FROM messages m
+                 JOIN chat_participants cp ON cp.chat_id = m.chat_id AND cp.user_id = $2
+                 WHERE m.id = $1 AND m.is_deleted = false
+                 FOR UPDATE OF m`,
+                [messageId, userId]
+            );
+            const message = messageResult.rows[0];
+            if (!message) return null;
+
+            if (isPinned) {
+                const result = await client.query(
+                    `UPDATE messages
+                     SET is_pinned = true, pinned_at = COALESCE(pinned_at, CURRENT_TIMESTAMP), pinned_by = $2
+                     WHERE id = $1
+                     RETURNING id, chat_id, is_pinned, pinned_at, pinned_by`,
+                    [messageId, userId]
+                );
+                return result.rows[0];
+            }
+
+            const result = await client.query(
+                `UPDATE messages
+                 SET is_pinned = false, pinned_at = NULL, pinned_by = NULL
+                 WHERE id = $1
+                 RETURNING id, chat_id, is_pinned, pinned_at, pinned_by`,
+                [messageId]
+            );
+            return result.rows[0];
+        });
     }
 
     // Редактирование сообщения

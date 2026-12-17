@@ -1,0 +1,23 @@
+name: Security checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  unit-and-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - name: Syntax check
+        run: npm run check:syntax
+      - name: Security unit tests
+        run: npm run test:unit
+
+  # Интеграционный smoke-тест требует запущенного сервера и БД.
+  # Запускается вручную после развёртывания: npm run test:security

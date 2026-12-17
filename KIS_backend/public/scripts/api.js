@@ -4,19 +4,26 @@ const API_URL = `${window.location.origin}/api`;
 // Хранилище токена
 let authToken = localStorage.getItem('token');
 
+const ACTIVITY_STORAGE_KEY = 'kisLastUserActivityAt';
+const PING_STORAGE_KEY = 'kisLastSessionPingAt';
+
 // Сохранение токена
 function setToken(token) {
     authToken = token;
     if (token) {
         localStorage.setItem('token', token);
+        localStorage.setItem(ACTIVITY_STORAGE_KEY, String(Date.now()));
     } else {
         localStorage.removeItem('token');
+        localStorage.removeItem(ACTIVITY_STORAGE_KEY);
+        localStorage.removeItem(PING_STORAGE_KEY);
     }
 }
 
 // Базовый запрос с авторизацией
  async function request(endpoint, options = {}) {
     const url = `${API_URL}${endpoint}`;
+    const isLoginRequest = endpoint === '/auth/login';
     const headers = {
         'Content-Type': 'application/json',
         ...options.headers
@@ -37,19 +44,25 @@ function setToken(token) {
         if (!response.ok) {
             // Если аккаунт заблокирован
             if (response.status === 403 && data.error && data.error.includes('заблокирована')) {
-                setToken(null);
-                // Редирект на страницу логина с сообщением
-                window.location.href = '/html/login.html?error=blocked';
+                if (!isLoginRequest) {
+                    setToken(null);
+                    window.location.href = '/html/login.html?error=blocked';
+                }
                 return Promise.reject(new Error(data.error));
             }
             
             // Если неавторизован
             if (response.status === 401) {
+                // Ошибка ввода логина/пароля — это не истёкшая сессия.
+                // Показываем серверное сообщение и остаёмся на форме входа.
+                if (isLoginRequest) {
+                    return Promise.reject(new Error(data.error || 'Неверный логин или пароль'));
+                }
                 setToken(null);
                 if (!window.location.pathname.includes('/login.html')) {
                     window.location.href = '/html/login.html?error=unauthorized';
                 }
-                return Promise.reject(new Error('Сессия истекла'));
+                return Promise.reject(new Error('Сессия истекла. Пожалуйста, войдите заново.'));
             }
             
             throw new Error(data.error || 'Request failed');
@@ -86,9 +99,13 @@ const api = {
             }
         },
         
-        logout: () => {
-            setToken(null);
-            return request('/auth/logout', { method: 'POST' }).catch(() => ({}));
+        logout: async () => {
+            try {
+                await request('/auth/logout', { method: 'POST' });
+            } finally {
+                // Токен удаляем только после запроса, иначе Authorization не будет отправлен.
+                setToken(null);
+            }
         },
         
         getMe: () => request('/auth/me')
@@ -111,6 +128,9 @@ const api = {
         }),
         getMessages: (chatId, limit = 50, offset = 0) => 
             request(`/chats/${chatId}/messages?limit=${limit}&offset=${offset}`),
+        getPinnedMessages: (chatId) => request(`/chats/${chatId}/pinned-messages`),
+        pinMessage: (messageId) => request(`/chats/messages/${messageId}/pin`, { method: 'POST' }),
+        unpinMessage: (messageId) => request(`/chats/messages/${messageId}/pin`, { method: 'DELETE' }),
         sendMessage: (chatId, content) => request(`/chats/${chatId}/messages`, {
             method: 'POST',
             body: JSON.stringify({ content })

@@ -209,10 +209,11 @@ async function getMessageWithData(messageId) {
                 COALESCE(
                     (SELECT json_agg(json_build_object(
                         'id', a.id,
-                        'file_uri', a.file_uri,
-                        'file_name', a.file_name,
-                        'file_size', a.file_size,
-                        'file_type', a.file_type
+                        'uri', a.file_uri,
+                        'name', a.file_name,
+                        'size', a.file_size,
+                        'type', a.file_type,
+                        'mimeType', a.mime_type
                     )) FROM message_attachments a WHERE a.message_id = m.id),
                     '[]'::json
                 ) as attachments

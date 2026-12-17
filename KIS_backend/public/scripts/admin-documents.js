@@ -51,9 +51,23 @@ let currentEditingDocumentTemplateId = null;
 let currentEditingCounterpartyId = null;
 let currentEditingWorkflowTemplateId = null;
 
+// Фильтры видимости шаблонов (личные / отдела / общие / ограниченные)
+let currentDocTemplateScopeFilter = 'all';
+let currentWorkflowTemplateScopeFilter = 'all';
+
+// Доступные области создания шаблонов (приходят с сервера вместе со списком)
+let documentTemplateCapabilities = { create_department: false, create_all: false };
+let workflowTemplateCapabilities = { create_department: false, create_all: false };
+
 let currentTemplateFields = [];
 let currentTemplatePlaceholders = {};
 let currentTemplateDetectedPlaceholders = [];
+
+// Справочники и выбранные получатели для ограниченного доступа
+let documentTemplateAccessOptions = null;
+let documentTemplateAccessDepartmentIds = new Set();
+let documentTemplateAccessRoleIds = new Set();
+let documentTemplateAccessUserIds = new Set();
 
 let currentWorkflowSteps = [];
 let currentEditingWorkflowStepIndex = null;
@@ -77,7 +91,6 @@ const counterpartiesPerPage = 20;
 
 function initDocumentAdmin() {
     // Показ/скрытие кнопки в навигации по правам
-    initDocumentAdminButton();
 
     // Обработчики вкладок внутри секции
     document.querySelectorAll('.doc-tab').forEach(tab => {
@@ -89,6 +102,8 @@ function initDocumentAdmin() {
     document.getElementById('addDocumentTemplateBtn')?.addEventListener('click', () => openDocumentTemplateModal());
     document.getElementById('addCounterpartyBtn')?.addEventListener('click', () => openCounterpartyModal());
     document.getElementById('addWorkflowTemplateBtn')?.addEventListener('click', () => openWorkflowTemplateEditor());
+    bindTemplateCardActivation('docTemplatesGrid', '[data-doc-template-open]', id => openDocumentTemplateModal(id));
+    bindTemplateCardActivation('workflowTemplatesGrid', '[data-workflow-template-open]', id => openWorkflowTemplateEditor(id));
     document.getElementById('saveDocflowSettingsBtn')?.addEventListener('click', saveDocflowSettings);
     document.getElementById('runAutoArchiveBtn')?.addEventListener('click', runAutoArchiveNow);
     document.getElementById('refreshDocsRegistryBtn')?.addEventListener('click', () => loadDocumentsRegistry());
@@ -153,7 +168,7 @@ function initDocumentAdmin() {
         documentsRegistryPage = 1;
         loadDocumentsRegistry();
     }, 400));
-    ['docsRegistryTypeFilter', 'docsRegistryStatusFilter', 'docsRegistryMineOnly'].forEach(id => {
+    ['docsRegistryTypeFilter', 'docsRegistryStatusFilter', 'docsRegistryMineOnly', 'docsRegistryPendingRegistration'].forEach(id => {
         document.getElementById(id)?.addEventListener('change', () => {
             documentsRegistryPage = 1;
             loadDocumentsRegistry();
@@ -167,6 +182,9 @@ function initDocumentAdmin() {
         loadDocumentsRegistry();
     });
     document.getElementById('documentsRegistryTableBody')?.addEventListener('click', (e) => {
+        const registerBtn = e.target.closest('[data-register-doc-id]');
+        if (registerBtn) { openRegisterDocumentModal(Number(registerBtn.dataset.registerDocId)); return; }
+
         const historyBtn = e.target.closest('[data-history-doc-id]');
         if (historyBtn) { openDocumentHistory(Number(historyBtn.dataset.historyDocId)); return; }
 
@@ -210,6 +228,14 @@ function initDocumentAdmin() {
     // Фильтры
     document.getElementById('docTemplatesTypeFilter')?.addEventListener('change', loadDocumentTemplates);
     document.getElementById('docTemplatesSearch')?.addEventListener('input', debounce(loadDocumentTemplates, 400));
+    initTemplateScopeTabs('docTemplatesScopeTabs', (scope) => {
+        currentDocTemplateScopeFilter = scope;
+        renderDocumentTemplates();
+    });
+    initTemplateScopeTabs('workflowTemplatesScopeTabs', (scope) => {
+        currentWorkflowTemplateScopeFilter = scope;
+        renderWorkflowTemplates();
+    });
     document.getElementById('counterpartiesSearch')?.addEventListener('input', debounce(() => {
         counterpartiesPage = 1;
         loadCounterparties();
@@ -233,37 +259,345 @@ function initDocumentAdmin() {
             if (e.target === modal) closeDocModal(modal.id);
         });
     });
+    const scopeSelect = document.getElementById('documentTemplateScope');
+    if (scopeSelect && scopeSelect.dataset.accessModeBound !== '1') {
+        scopeSelect.dataset.accessModeBound = '1';
+        scopeSelect.addEventListener('change', () => {
+            if (scopeSelect.value === 'restricted') {
+                const accessModeSelect = document.getElementById('documentTemplateAccessMode');
+                if (accessModeSelect && accessModeSelect.value === 'all') {
+                    accessModeSelect.value = 'users';
+                }
+            }
+            syncDocumentTemplateAccessMode();
+        });
+    }
+    const accessModeSelect = document.getElementById('documentTemplateAccessMode');
+    if (accessModeSelect && accessModeSelect.dataset.accessModeBound !== '1') {
+        accessModeSelect.dataset.accessModeBound = '1';
+        accessModeSelect.addEventListener('change', syncDocumentTemplateAccessMode);
+    }
+    document.getElementById('documentTemplateAccessDepartmentsAllBtn')?.addEventListener('click', selectAllDocumentTemplateAccessDepartments);
+    document.getElementById('documentTemplateAccessDepartmentsClearBtn')?.addEventListener('click', clearDocumentTemplateAccessDepartments);
+    document.getElementById('documentTemplateAccessRolesClearBtn')?.addEventListener('click', clearDocumentTemplateAccessRoles);
+    document.getElementById('documentTemplateAccessUsersBtn')?.addEventListener('click', openDocumentTemplateUserPicker);
+    initUserSelectorHandlers();
+    syncDocumentTemplateAccessMode();
+
     initNumberingVarButtons();
     loadPostsForStepEditor();
     loadRolesForStepEditor();
     loadDepartmentsForStepEditor();
     loadDocumentsRegistry();
     loadDocumentTypesForSelects();
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedTab = params.get('tab');
+    if (requestedTab && document.getElementById('doc-subsection-' + requestedTab)) {
+        switchDocTab(requestedTab);
+    }
+
+    // Переход из сборника шаблонов: сразу открываем нужный редактор.
+    const editId = Number(params.get('edit'));
+    const createNew = params.get('new') === '1';
+    if ((requestedTab === 'templates' || requestedTab === 'workflows') && (createNew || (Number.isInteger(editId) && editId > 0))) {
+        const templateId = Number.isInteger(editId) && editId > 0 ? editId : null;
+        params.delete('edit');
+        params.delete('new');
+        const nextQuery = params.toString();
+        window.history.replaceState({}, '', window.location.pathname + (nextQuery ? '?' + nextQuery : '') + window.location.hash);
+        setTimeout(() => {
+            try {
+                if (requestedTab === 'templates') {
+                    openDocumentTemplateModal(templateId);
+                } else {
+                    openWorkflowTemplateEditor(templateId);
+                }
+            } catch (error) {
+                console.warn('Deep link template editor failed:', error);
+            }
+        }, 0);
+    }
 }
 
-function initDocumentAdminButton() {
-    const btn = document.getElementById('nav-btn-documents');
-    if (!btn) return;
-    const perms = window.currentUser?.permissions?.documents || {};
-    const dp = window.currentUser?.permissions?.docflow_page;
-    const hasDocflowAccess = dp === true || dp === 'all' || dp?.access === true || dp?.access === 'all';
-    const hasAccess =
-        window.currentUser?.is_super_admin === true ||
-        hasDocflowAccess ||
-        perms.manage_types === true ||
-        perms.manage_templates === true ||
-        perms.manage_counterparties === true;
-    if (hasAccess) {
-        btn.style.display = '';
-        if (btn.tagName === 'BUTTON' && document.getElementById('documents-section')) {
-            btn.addEventListener('click', () => {
-                openAdminSection('documents-section');
-                setActiveNavButton(btn);
-                loadDocumentTypes();
-                loadWorkflowTemplatesForSelects();
-            });
-        }
+function syncDocumentTemplateAccessMode() {
+    const scopeSelect = document.getElementById('documentTemplateScope');
+    const accessSelect = document.getElementById('documentTemplateAccessMode');
+    if (!scopeSelect || !accessSelect) return;
+    const restricted = scopeSelect.value === 'restricted';
+    accessSelect.disabled = !restricted;
+    const group = accessSelect.closest('.form-group');
+    if (group) group.style.display = restricted ? '' : 'none';
+
+    if (restricted && !['department', 'role', 'users'].includes(accessSelect.value)) {
+        accessSelect.value = 'users';
     }
+
+    const mode = accessSelect.value;
+    const showDetails = restricted && mode !== 'all';
+    const details = document.getElementById('documentTemplateAccessDetails');
+    if (details) details.hidden = !showDetails;
+
+    setAccessGroupVisibility('documentTemplateAccessDepartmentGroup', showDetails && mode === 'department');
+    setAccessGroupVisibility('documentTemplateAccessRoleGroup', showDetails && mode === 'role');
+    setAccessGroupVisibility('documentTemplateAccessUserGroup', showDetails && mode === 'users');
+
+    if (showDetails && !documentTemplateAccessOptions) {
+        ensureDocumentTemplateAccessOptions()
+            .then(() => renderDocumentTemplateAccessPickers())
+            .catch(error => console.warn('Load template access options error:', error));
+    }
+}
+
+function setAccessGroupVisibility(id, visible) {
+    const element = document.getElementById(id);
+    if (element) element.hidden = !visible;
+}
+
+async function ensureDocumentTemplateAccessOptions() {
+    if (documentTemplateAccessOptions) return documentTemplateAccessOptions;
+    const data = await apiRequest('/api/document-templates/access-options');
+    documentTemplateAccessOptions = {
+        departments: Array.isArray(data.departments) ? data.departments : [],
+        roles: Array.isArray(data.roles) ? data.roles : [],
+        users: Array.isArray(data.users) ? data.users : []
+    };
+    return documentTemplateAccessOptions;
+}
+
+function renderDocumentTemplateAccessPickers() {
+    const departments = documentTemplateAccessOptions?.departments || [];
+    const roles = documentTemplateAccessOptions?.roles || [];
+
+    const departmentList = document.getElementById('documentTemplateAccessDepartmentList');
+    if (departmentList) {
+        departmentList.innerHTML = departments.length
+            ? departments.map(department => `
+                <label class="access-picker-option">
+                    <input type="checkbox" value="${Number(department.id)}"
+                        ${documentTemplateAccessDepartmentIds.has(Number(department.id)) ? 'checked' : ''}
+                        onchange="toggleDocumentTemplateAccessDepartment(${Number(department.id)}, this.checked)">
+                    <span>${escapeHtml(department.name)}</span>
+                </label>
+            `).join('')
+            : '<span class="access-picker-empty">Нет доступных отделов</span>';
+    }
+
+    const roleList = document.getElementById('documentTemplateAccessRoleList');
+    if (roleList) {
+        roleList.innerHTML = roles.length
+            ? roles.map(role => {
+                const displayName = typeof roleDisplayName === 'function'
+                    ? roleDisplayName(role)
+                    : (role.name || '');
+                return `
+                    <label class="access-picker-option">
+                        <input type="checkbox" value="${Number(role.id)}"
+                            ${documentTemplateAccessRoleIds.has(Number(role.id)) ? 'checked' : ''}
+                            onchange="toggleDocumentTemplateAccessRole(${Number(role.id)}, this.checked)">
+                        <span>${escapeHtml(displayName)}</span>
+                    </label>
+                `;
+            }).join('')
+            : '<span class="access-picker-empty">Нет доступных ролей</span>';
+    }
+
+    renderDocumentTemplateAccessUserChips();
+}
+
+function renderDocumentTemplateAccessUserChips() {
+    const container = document.getElementById('documentTemplateAccessUserChips');
+    if (!container) return;
+
+    const users = documentTemplateAccessOptions?.users || [];
+    const selected = users.filter(user => documentTemplateAccessUserIds.has(Number(user.id)));
+    if (selected.length === 0) {
+        container.innerHTML = '<span class="access-picker-empty">Сотрудники не выбраны</span>';
+        return;
+    }
+
+    container.innerHTML = selected.map(user => {
+        const fullName = `${user.surname || ''} ${user.name || ''} ${user.patronymic || ''}`.trim()
+            || user.username
+            || 'Сотрудник';
+        return `
+            <span class="access-picker-chip">
+                <span>${escapeHtml(fullName)}</span>
+                <button type="button" class="access-picker-chip-remove"
+                    aria-label="Убрать сотрудника"
+                    onclick="removeDocumentTemplateAccessUser(${Number(user.id)})">
+                    <img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="">
+                </button>
+            </span>
+        `;
+    }).join('');
+}
+
+function toggleDocumentTemplateAccessDepartment(id, checked) {
+    const numericId = Number(id);
+    if (!Number.isInteger(numericId) || numericId <= 0) return;
+    if (checked) {
+        documentTemplateAccessDepartmentIds.add(numericId);
+    } else {
+        documentTemplateAccessDepartmentIds.delete(numericId);
+    }
+}
+
+function toggleDocumentTemplateAccessRole(id, checked) {
+    const numericId = Number(id);
+    if (!Number.isInteger(numericId) || numericId <= 0) return;
+    if (checked) {
+        documentTemplateAccessRoleIds.add(numericId);
+    } else {
+        documentTemplateAccessRoleIds.delete(numericId);
+    }
+}
+
+function selectAllDocumentTemplateAccessDepartments() {
+    (documentTemplateAccessOptions?.departments || []).forEach(department => {
+        const id = Number(department.id);
+        if (Number.isInteger(id) && id > 0) documentTemplateAccessDepartmentIds.add(id);
+    });
+    renderDocumentTemplateAccessPickers();
+}
+
+function clearDocumentTemplateAccessDepartments() {
+    documentTemplateAccessDepartmentIds.clear();
+    renderDocumentTemplateAccessPickers();
+}
+
+function clearDocumentTemplateAccessRoles() {
+    documentTemplateAccessRoleIds.clear();
+    renderDocumentTemplateAccessPickers();
+}
+
+function removeDocumentTemplateAccessUser(id) {
+    documentTemplateAccessUserIds.delete(Number(id));
+    renderDocumentTemplateAccessUserChips();
+}
+
+async function openDocumentTemplateUserPicker() {
+    try {
+        await ensureDocumentTemplateAccessOptions();
+    } catch (error) {
+        console.warn('Load template access options error:', error);
+        showToast('Не удалось загрузить список сотрудников', 'error');
+        return;
+    }
+
+    if (typeof openUserSelector !== 'function') {
+        showToast('Выбор сотрудников недоступен', 'error');
+        return;
+    }
+
+    openUserSelector({
+        mode: 'multiple',
+        preselectedIds: Array.from(documentTemplateAccessUserIds),
+        title: 'Сотрудники с доступом к шаблону',
+        userPool: documentTemplateAccessOptions?.users || [],
+        onConfirm: (selectedUsers, selectedIds) => {
+            documentTemplateAccessUserIds = new Set((selectedIds || []).map(Number));
+            renderDocumentTemplateAccessUserChips();
+        }
+    });
+}
+
+// При создании нового шаблона прячем области, на которые нет права.
+// При редактировании оставляем текущую область доступной, чтобы не потерять её.
+function syncTemplateScopeOptions(select, capabilities, isEditing) {
+    if (!select) return;
+    const caps = capabilities || {};
+    // Текущую область при редактировании оставляем доступной, чтобы не потерять её,
+    // даже если у роли больше нет права создавать такие шаблоны.
+    const current = select.value;
+    Array.from(select.options).forEach(option => {
+        if (option.value === 'department') {
+            option.disabled = caps.create_department !== true && !(isEditing && current === 'department');
+        } else if (option.value === 'all') {
+            option.disabled = caps.create_all !== true && !(isEditing && current === 'all');
+        }
+    });
+    if (select.selectedOptions && select.selectedOptions[0] && select.selectedOptions[0].disabled) {
+        select.value = 'personal';
+    }
+}
+
+function syncDocumentTemplateScopeOptions() {
+    syncTemplateScopeOptions(
+        document.getElementById('documentTemplateScope'),
+        documentTemplateCapabilities,
+        !!currentEditingDocumentTemplateId
+    );
+}
+
+function syncWorkflowTemplateScopeOptions() {
+    syncTemplateScopeOptions(
+        document.getElementById('workflowTemplateScope'),
+        workflowTemplateCapabilities,
+        !!currentEditingWorkflowTemplateId
+    );
+}
+
+// =====================================================
+// ОБЛАСТЬ ВИДИМОСТИ ШАБЛОНОВ
+// =====================================================
+
+function initTemplateScopeTabs(containerId, onChange) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    container.querySelectorAll('.template-scope-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+            container.querySelectorAll('.template-scope-tab').forEach(b => {
+                b.classList.remove('active');
+                b.setAttribute('aria-selected', 'false');
+            });
+            btn.classList.add('active');
+            btn.setAttribute('aria-selected', 'true');
+            onChange(btn.dataset.scope || 'all');
+        });
+    });
+}
+
+function normalizeTemplateScope(tmpl, kind) {
+    const raw = String(tmpl?.scope || '').toLowerCase();
+    if (raw === 'personal' || raw === 'department' || raw === 'all' || raw === 'restricted') {
+        return raw;
+    }
+    if (raw === 'corporate' || raw === 'global' || raw === 'public') return 'all';
+    if (tmpl?.is_shared) return 'department';
+
+    const access = String(tmpl?.access_mode || '').toLowerCase();
+    if (access === 'all') return 'all';
+    if (access === 'department') return 'department';
+    if (access) return 'restricted';
+
+    return kind === 'task' ? 'personal' : 'personal';
+}
+
+function templateScopeLabel(scope) {
+    switch (scope) {
+        case 'personal': return 'Личный';
+        case 'department': return 'Для отдела';
+        case 'all': return 'Общий';
+        case 'restricted': return 'Ограниченный';
+        default: return 'Личный';
+    }
+}
+
+function matchesTemplateScopeFilter(tmpl, filter, kind) {
+    if (!filter || filter === 'all') return true;
+    const scope = normalizeTemplateScope(tmpl, kind);
+    if (filter === 'company') return scope === 'all';
+    return scope === filter;
+}
+
+function templateScopeBadge(tmpl, kind) {
+    const scope = normalizeTemplateScope(tmpl, kind);
+    return `<span class="template-scope-badge" data-scope="${escapeHtml(scope)}">${escapeHtml(templateScopeLabel(scope))}</span>`;
+}
+
+function isTemplateReadOnly(tmpl) {
+    return tmpl?.can_edit === false || tmpl?.can_manage === false;
 }
 
 // =====================================================
@@ -801,6 +1135,14 @@ const DOC_STATUS_LABELS = {
     cancelled: 'Отменён'
 };
 
+function canRegisterDocuments() {
+    if (window.currentUser?.is_super_admin) return true;
+    const perms = window.currentUser?.permissions || {};
+    if (perms.all === true) return true;
+    const documents = perms.documents || {};
+    return documents.register === true || documents.register === 'all';
+}
+
 async function loadDocumentsRegistry() {
     const tbody = document.getElementById('documentsRegistryTableBody');
     if (!tbody) return;
@@ -815,10 +1157,12 @@ async function loadDocumentsRegistry() {
     const typeId = document.getElementById('docsRegistryTypeFilter')?.value;
     const status = document.getElementById('docsRegistryStatusFilter')?.value;
     const mineOnly = document.getElementById('docsRegistryMineOnly')?.checked;
+    const pendingOnly = document.getElementById('docsRegistryPendingRegistration')?.checked;
     if (search) params.set('search', search);
     if (typeId) params.set('document_type_id', typeId);
     if (status) params.set('status', status);
     if (mineOnly) params.set('created_by_me', 'true');
+    if (pendingOnly) params.set('pending_registration', 'true');
 
     tbody.innerHTML = '<tr><td colspan="9" class="loading-row">Загрузка...</td></tr>';
     try {
@@ -838,6 +1182,9 @@ async function loadDocumentsRegistry() {
             const assignees = Array.isArray(doc.assignees) && doc.assignees.length
                 ? doc.assignees.map(a => escapeHtml(a.full_name || a.name || String(a.user_id))).join(', ')
                 : '—';
+            const canRegisterRow = canRegisterDocuments()
+                && ['approved', 'signed'].includes(doc.status)
+                && !doc.reg_number;
             return `
                 <tr>
                     <td>${doc.id}</td>
@@ -849,6 +1196,10 @@ async function loadDocumentsRegistry() {
                     <td>${escapeHtml(created)}</td>
                     <td data-assignees-for="${doc.id}">${assignees}</td>
                     <td>
+                        ${canRegisterRow ? `
+                        <button class="buttonbase btn-outline" data-register-doc-id="${doc.id}" title="Зарегистрировать документ">
+                            <img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-inline" alt=""> Зарегистрировать
+                        </button>` : ''}
                         <button class="buttonbase btn-outline" data-history-doc-id="${doc.id}" title="История документа">
                             <img src="../materials/icons8-история-96.png" class="ui-icon ui-icon-inline" alt=""> История
                         </button>
@@ -872,6 +1223,77 @@ async function loadDocumentsRegistry() {
         tbody.innerHTML = `<tr><td colspan="9" class="loading-row">Ошибка загрузки: ${escapeHtml(error.message)}</td></tr>`;
         showToast('Не удалось загрузить реестр документов: ' + error.message, 'error');
     }
+}
+
+async function openRegisterDocumentModal(docId) {
+    let nextNumber = '...';
+    try {
+        const preview = await apiRequest(`/api/documents/${docId}/preview-reg-number`);
+        nextNumber = preview.next_reg_number || '...';
+    } catch (error) {
+        showToast(error.message, 'error');
+        return;
+    }
+
+    document.getElementById('registerDocumentModal')?.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'registerDocumentModal';
+    modal.className = 'admin-modal active';
+    modal.style.display = 'flex';
+    modal.innerHTML = `
+        <div class="modal-content" style="max-width: 640px;">
+            <div class="modal-header">
+                <h2>Регистрация документа</h2>
+                <button class="modal-close" onclick="closeRegisterDocumentModal()">
+                    <img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть">
+                </button>
+            </div>
+            <div class="modal-body" style="padding: 20px;">
+                <p style="margin: 0 0 16px 0; color: var(--c_bg_txt);">
+                    Документу будет присвоен регистрационный номер и текущая дата.
+                </p>
+                <div class="sa-field">
+                    <label class="sa-label">Следующий номер</label>
+                    <div style="padding: 12px 16px; background: var(--c_acchalf); color: var(--c_acc); border-radius: 8px; font-size: 20px; font-weight: 700; font-family: monospace; text-align: center;">
+                        ${escapeHtml(nextNumber)}
+                    </div>
+                </div>
+                <p style="margin: 16px 0 0 0; font-size: 12px; color: var(--c_surf_txt);">
+                    Номер присваивается автоматически на основе настроек типа документа.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button class="buttonbase" onclick="closeRegisterDocumentModal()">
+                    <img src="../materials/icons8-cancel-96.png" class="ui-icon ui-icon-inline" alt=""> Отмена
+                </button>
+                <button class="buttonbase" id="confirmRegisterDocBtn" style="background: #8b5cf6;">Зарегистрировать</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const confirmBtn = document.getElementById('confirmRegisterDocBtn');
+    confirmBtn.onclick = async () => {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Регистрация...';
+
+        try {
+            const result = await apiRequest(`/api/documents/${docId}/register`, { method: 'POST' });
+            showToast(`Документ зарегистрирован. Номер: ${result.reg_number}`, 'success');
+            closeRegisterDocumentModal();
+            await loadDocumentsRegistry();
+        } catch (error) {
+            showToast(error.message, 'error');
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = 'Зарегистрировать';
+        }
+    };
+}
+
+function closeRegisterDocumentModal() {
+    document.getElementById('registerDocumentModal')?.remove();
 }
 
 async function openDocumentAssign(docId) {
@@ -1333,6 +1755,11 @@ async function loadDocumentTemplates() {
 
         const data = await apiRequest(`/api/document-templates?${params.toString()}`);
         documentTemplatesList = data.templates || [];
+        documentTemplateCapabilities = {
+            create_department: data.capabilities?.create_department === true,
+            create_all: data.capabilities?.create_all === true
+        };
+        syncDocumentTemplateScopeOptions();
         renderDocumentTemplates();
     } catch (error) {
         console.error('Load document templates error:', error);
@@ -1356,28 +1783,48 @@ function renderDocumentTemplates() {
         return;
     }
 
-    grid.innerHTML = documentTemplatesList.map(tmpl => {
+    const visibleTemplates = documentTemplatesList.filter(tmpl =>
+        matchesTemplateScopeFilter(tmpl, currentDocTemplateScopeFilter, 'document'));
+
+    if (visibleTemplates.length === 0) {
+        grid.innerHTML = `
+            <div class="empty-state" style="grid-column: 1 / -1;">
+                <div class="empty-state-icon"></div>
+                <h3>В этой области нет шаблонов</h3>
+                <p>Выберите другую вкладку видимости или создайте шаблон</p>
+            </div>
+        `;
+        return;
+    }
+
+    grid.innerHTML = visibleTemplates.map(tmpl => {
         const statusBadge = tmpl.is_active
             ? '<span class="status-badge status-active"></span>'
             : '<span class="status-badge status-inactive"></span>';
 
-        const fileIndicator = tmpl.template_file_uri ? '' : '';
+        const scopeBadge = templateScopeBadge(tmpl, 'document');
+        const readOnly = isTemplateReadOnly(tmpl);
+        const editButton = readOnly ? '' :
+            `<button class="btn-icon buttonbase" title="Редактировать" onclick="openDocumentTemplateModal(${tmpl.id})"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""></button>`;
+        const deleteButton = readOnly ? '' :
+            `<button class="btn-icon buttonbase" title="Удалить" onclick="deleteDocumentTemplate(${tmpl.id})"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>`;
 
         return `
-            <div class="doc-template-card">
+            <div class="doc-template-card${readOnly ? '' : ' doc-template-card-clickable'}"
+                 ${readOnly ? '' : `role="button" tabindex="0" data-doc-template-open="${tmpl.id}"`}>
                 <div class="doc-template-card-header">
                     <div class="doc-template-card-title">${escapeHtml(tmpl.name)}</div>
                     <div class="doc-template-card-type">${escapeHtml(tmpl.document_type_name || '—')}</div>
                 </div>
                 <div class="doc-template-card-desc">${escapeHtml(tmpl.description || 'Без описания')}</div>
                 <div class="doc-template-card-meta">
-                    <span>${fileIndicator} v${tmpl.version} · Использован ${tmpl.usage_count || 0} раз</span>
-                    <span>${statusBadge}</span>
+                    <span>v${tmpl.version} · Использован ${tmpl.usage_count || 0} раз</span>
+                    <span class="template-card-tags">${scopeBadge}${statusBadge}</span>
                 </div>
                 <div class="doc-template-card-actions">
-                    <button class="btn-icon buttonbase" title="Редактировать" onclick="openDocumentTemplateModal(${tmpl.id})"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                    ${editButton}
                     <button class="btn-icon buttonbase" title="Скачать .docx" onclick="downloadDocumentTemplate(${tmpl.id})"><img src="../materials/icons8-скачать-96.png" class="ui-icon ui-icon-inline" alt=""></button>
-                    <button class="btn-icon buttonbase" title="Удалить" onclick="deleteDocumentTemplate(${tmpl.id})" style="color: #dc3545;"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                    ${deleteButton}
                 </div>
             </div>
         `;
@@ -1396,13 +1843,24 @@ async function openDocumentTemplateModal(templateId = null) {
     currentTemplateFields = [];
     currentTemplatePlaceholders = {};
     currentTemplateDetectedPlaceholders = [];
+    documentTemplateAccessDepartmentIds = new Set();
+    documentTemplateAccessRoleIds = new Set();
+    documentTemplateAccessUserIds = new Set();
 
     document.getElementById('detectedPlaceholders').style.display = 'none';
     document.getElementById('currentTemplateFile').style.display = 'none';
+    syncDocumentTemplateAccessMode();
+    syncDocumentTemplateScopeOptions();
 
     // Загружаем списки для селектов
     await loadDocumentTypesForSelects();
     await loadWorkflowTemplatesForSelects();
+    try {
+        await ensureDocumentTemplateAccessOptions();
+    } catch (error) {
+        console.warn('Load template access options error:', error);
+    }
+    renderDocumentTemplateAccessPickers();
 
     if (templateId) {
         title.textContent = ' Редактирование шаблона';
@@ -1416,7 +1874,20 @@ async function openDocumentTemplateModal(templateId = null) {
             document.getElementById('documentTemplateType').value = tmpl.document_type_id;
             document.getElementById('documentTemplateDescription').value = tmpl.description || '';
             document.getElementById('documentTemplateWorkflow').value = tmpl.default_workflow_template_id || '';
-            document.getElementById('documentTemplateAccessMode').value = tmpl.access_mode || 'all';
+            document.getElementById('documentTemplateScope').value = tmpl.scope || 'personal';
+            document.getElementById('documentTemplateAccessMode').value = tmpl.access_mode || 'users';
+            documentTemplateAccessDepartmentIds = new Set(
+                (Array.isArray(tmpl.access_department_ids) ? tmpl.access_department_ids : []).map(Number)
+            );
+            documentTemplateAccessRoleIds = new Set(
+                (Array.isArray(tmpl.access_role_ids) ? tmpl.access_role_ids : []).map(Number)
+            );
+            documentTemplateAccessUserIds = new Set(
+                (Array.isArray(tmpl.access_user_ids) ? tmpl.access_user_ids : []).map(Number)
+            );
+            renderDocumentTemplateAccessPickers();
+            syncDocumentTemplateScopeOptions();
+            syncDocumentTemplateAccessMode();
 
             // Файл
             if (tmpl.template_file_uri) {
@@ -1649,7 +2120,45 @@ async function saveDocumentTemplate() {
     formData.append('description', document.getElementById('documentTemplateDescription').value.trim());
     formData.append('template_data', JSON.stringify(templateData));
     formData.append('default_workflow_template_id', document.getElementById('documentTemplateWorkflow').value || '');
-    formData.append('access_mode', document.getElementById('documentTemplateAccessMode').value);
+    const templateScope = document.getElementById('documentTemplateScope').value || 'personal';
+    const accessMode = templateScope === 'restricted'
+        ? document.getElementById('documentTemplateAccessMode').value
+        : (templateScope === 'all' ? 'all' : (templateScope === 'department' ? 'department' : 'users'));
+
+    if (templateScope === 'restricted') {
+        if (accessMode === 'all') {
+            showToast('Выберите, кому доступен шаблон', 'error');
+            return;
+        }
+        if (accessMode === 'department' && documentTemplateAccessDepartmentIds.size === 0) {
+            showToast('Выберите хотя бы один отдел', 'error');
+            return;
+        }
+        if (accessMode === 'role' && documentTemplateAccessRoleIds.size === 0) {
+            showToast('Выберите хотя бы одну роль', 'error');
+            return;
+        }
+        if (accessMode === 'users' && documentTemplateAccessUserIds.size === 0) {
+            showToast('Выберите хотя бы одного сотрудника', 'error');
+            return;
+        }
+    }
+
+    formData.append('scope', templateScope);
+    formData.append('access_mode', accessMode);
+    if (templateScope === 'restricted') {
+        // Для каждого режима доступа сохраняем только соответствующий список,
+        // чтобы скрытые ранее выбранные значения не расширяли доступ.
+        formData.append('access_department_ids', JSON.stringify(
+            accessMode === 'department' ? Array.from(documentTemplateAccessDepartmentIds) : []
+        ));
+        formData.append('access_role_ids', JSON.stringify(
+            accessMode === 'role' ? Array.from(documentTemplateAccessRoleIds) : []
+        ));
+        formData.append('access_user_ids', JSON.stringify(
+            accessMode === 'users' ? Array.from(documentTemplateAccessUserIds) : []
+        ));
+    }
 
     const fileInput = document.getElementById('documentTemplateFile');
     if (fileInput.files[0]) {
@@ -1903,6 +2412,7 @@ async function openWorkflowTemplateEditor(templateId = null) {
     if (descInput) descInput.value = '';
     if (scopeInput) scopeInput.value = 'personal';
     if (idBadge) idBadge.textContent = '';
+    syncWorkflowTemplateScopeOptions();
     
     if (templateId) {
         document.getElementById('workflowTemplateEditorTitle').textContent = ' Редактирование шаблона';
@@ -1915,6 +2425,7 @@ async function openWorkflowTemplateEditor(templateId = null) {
             if (nameInput) nameInput.value = tmpl.name;
             if (descInput) descInput.value = tmpl.description || '';
             if (scopeInput) scopeInput.value = tmpl.scope || 'personal';
+            syncWorkflowTemplateScopeOptions();
             
             currentWorkflowSteps = (tmpl.steps || []).map(s => ({
                 id: s.id,
@@ -1938,7 +2449,7 @@ async function openWorkflowTemplateEditor(templateId = null) {
     
     // Открываем секцию
     openAdminSection('workflow-template-editor-section');
-    setActiveNavButton(document.getElementById('nav-btn-documents'));
+    setActiveNavButton(document.getElementById('menuDocflow'));
     
     // Рендерим этапы
     renderWorkflowSteps();
@@ -1951,7 +2462,7 @@ async function openWorkflowTemplateEditor(templateId = null) {
 function closeWorkflowTemplateEditor() {
     // Возвращаемся в секцию "Документооборот", вкладка "Шаблоны процессов"
     openAdminSection('documents-section');
-    setActiveNavButton(document.getElementById('nav-btn-documents'));
+    setActiveNavButton(document.getElementById('menuDocflow'));
     
     // Переключаемся на вкладку процессов
     switchDocTab('workflows');
@@ -2316,11 +2827,40 @@ async function loadWorkflowTemplates() {
     try {
         const data = await apiRequest('/api/workflow-templates?active_only=false&limit=200');
         workflowTemplatesList = data.templates || [];
+        workflowTemplateCapabilities = {
+            create_department: data.capabilities?.create_department === true,
+            create_all: data.capabilities?.create_all === true
+        };
+        syncWorkflowTemplateScopeOptions();
         renderWorkflowTemplates();
     } catch (error) {
         console.error('Load workflow templates error:', error);
         grid.innerHTML = `<div class="loading-templates" style="color: var(--c_error);">${escapeHtml(error.message)}</div>`;
     }
+}
+
+function bindTemplateCardActivation(gridId, cardSelector, openFn) {
+    const grid = document.getElementById(gridId);
+    if (!grid || grid.dataset.templateCardsBound === '1') return;
+    grid.dataset.templateCardsBound = '1';
+
+    const activate = (event) => {
+        const card = event.target.closest(cardSelector);
+        if (!card) return;
+        // Кнопки действий внутри карточки работают независимо.
+        if (event.target.closest('.doc-template-card-actions')) return;
+        if (event.type === 'keydown') {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+        }
+        const rawId = card.dataset.docTemplateOpen || card.dataset.workflowTemplateOpen;
+        const templateId = Number(rawId);
+        if (!Number.isInteger(templateId) || templateId < 1) return;
+        openFn(templateId);
+    };
+
+    grid.addEventListener('click', activate);
+    grid.addEventListener('keydown', activate);
 }
 
 function renderWorkflowTemplates() {
@@ -2339,13 +2879,37 @@ function renderWorkflowTemplates() {
         return;
     }
 
-    grid.innerHTML = workflowTemplatesList.map(wf => {
+    const visibleWorkflows = workflowTemplatesList.filter(wf =>
+        matchesTemplateScopeFilter(wf, currentWorkflowTemplateScopeFilter, 'workflow'));
+
+    if (visibleWorkflows.length === 0) {
+        grid.innerHTML = `
+            <div class="empty-state" style="grid-column: 1 / -1;">
+                <div class="empty-state-icon"></div>
+                <h3>В этой области нет шаблонов процессов</h3>
+                <p>Выберите другую вкладку видимости или создайте шаблон</p>
+            </div>
+        `;
+        return;
+    }
+
+    grid.innerHTML = visibleWorkflows.map(wf => {
         const statusBadge = wf.is_active
             ? '<span class="status-badge status-active"></span>'
             : '<span class="status-badge status-inactive"></span>';
 
+        const scopeBadge = templateScopeBadge(wf, 'workflow');
+        const readOnly = isTemplateReadOnly(wf);
+        const editButton = readOnly ? '' :
+            `<button class="btn-icon buttonbase" title="Редактировать" onclick="openWorkflowTemplateEditor(${wf.id})"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""></button>`;
+        const duplicateButton = readOnly ? '' :
+            `<button class="btn-icon buttonbase" title="Дублировать" onclick="duplicateWorkflowTemplate(${wf.id})"><img src="../materials/icons8-скопировать-96.png" class="ui-icon ui-icon-inline" alt=""></button>`;
+        const deleteButton = readOnly ? '' :
+            `<button class="btn-icon buttonbase" title="Удалить" onclick="deleteWorkflowTemplate(${wf.id})"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>`;
+
         return `
-            <div class="doc-template-card">
+            <div class="doc-template-card${readOnly ? '' : ' doc-template-card-clickable'}"
+                 ${readOnly ? '' : `role="button" tabindex="0" data-workflow-template-open="${wf.id}"`}>
                 <div class="doc-template-card-header">
                     <div class="doc-template-card-title">${escapeHtml(wf.name)}</div>
                     <div class="doc-template-card-type">${wf.steps_count || 0} этапов</div>
@@ -2353,12 +2917,12 @@ function renderWorkflowTemplates() {
                 <div class="doc-template-card-desc">${escapeHtml(wf.description || 'Без описания')}</div>
                 <div class="doc-template-card-meta">
                     <span>Использован ${wf.usage_count || 0} раз · v${wf.version || 1}</span>
-                    <span>${statusBadge}</span>
+                    <span class="template-card-tags">${scopeBadge}${statusBadge}</span>
                 </div>
                 <div class="doc-template-card-actions">
-                    <button class="btn-icon buttonbase" title="Редактировать" onclick="openWorkflowTemplateEditor(${wf.id})"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""></button>
-                    <button class="btn-icon buttonbase" title="Дублировать" onclick="duplicateWorkflowTemplate(${wf.id})"><img src="../materials/icons8-скопировать-96.png" class="ui-icon ui-icon-inline" alt=""></button>
-                    <button class="btn-icon buttonbase" title="Удалить" onclick="deleteWorkflowTemplate(${wf.id})" style="color: #dc3545;"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""></button>
+                    ${editButton}
+                    ${duplicateButton}
+                    ${deleteButton}
                 </div>
             </div>
         `;
@@ -2896,7 +3460,7 @@ function getStepAssigneeLabel(step) {
         }
         case 'role': {
             const role = stepEditorRoles.find(r => r.id === step.assignee_role_id);
-            return role ? ` ${role.name}` : ' Роль не выбрана';
+            return role ? ` ${roleDisplayName(role)}` : ' Роль не выбрана';
         }
         default:
             return '—';
@@ -3086,7 +3650,7 @@ function renderStepAssigneeFieldsHtml(idx, step) {
     if (assigneeType === 'role') {
         const roleOptions = stepEditorRoles.map(r => {
             const selected = step.assignee_role_id === r.id ? 'selected' : '';
-            return `<option value="${r.id}" ${selected}>${escapeHtml(r.name)}</option>`;
+            return `<option value="${r.id}" ${selected}>${escapeHtml(roleDisplayName(r))}</option>`;
         }).join('');
         
         return `
@@ -3167,6 +3731,7 @@ async function loadDepartmentsForStepEditor() {
 
 let userSelectorCallback = null;
 let userSelectorMode = 'single'; // 'single' или 'multiple'
+let userSelectorPool = null;
 let allUsersList = [];
 let filteredUsersList = [];
 let selectedUserIds = new Set();
@@ -3177,15 +3742,19 @@ function openUserSelector(options = {}) {
         mode = 'multiple',      // 'single' или 'multiple'
         preselectedIds = [],    // массив предварительно выбранных ID
         title = 'Выбор пользователей',
+        userPool = null,        // готовый список пользователей (если уже загружен)
         onConfirm = null        // колбэк с результатом
     } = options;
     
     userSelectorMode = mode;
     userSelectorCallback = onConfirm;
-    selectedUserIds = new Set(preselectedIds);
+    userSelectorPool = Array.isArray(userPool) ? userPool : null;
+    selectedUserIds = new Set(preselectedIds.map(Number));
     
     document.getElementById('userSelectorTitle').textContent = title;
     document.getElementById('selectedCount').textContent = `Выбрано: ${selectedUserIds.size}`;
+
+    populateUserSelectorRoleFilter();
     
     // Загружаем пользователей
     loadUsersForSelector();
@@ -3202,6 +3771,13 @@ function closeUserSelectorModal() {
 async function loadUsersForSelector() {
     const container = document.getElementById('userSelectorList');
     container.innerHTML = '<div class="loading-users">Загрузка пользователей...</div>';
+
+    if (userSelectorPool) {
+        allUsersList = userSelectorPool.slice();
+        loadDepartmentsForSelector();
+        applyUserFilters();
+        return;
+    }
     
     try {
         const token = localStorage.getItem('token');
@@ -3229,6 +3805,16 @@ async function loadUsersForSelector() {
 
 // Загрузка отделов для фильтра
 async function loadDepartmentsForSelector() {
+    const deptSelect = document.getElementById('userSelectorDepartment');
+    if (!deptSelect) return;
+
+    const poolDepartments = documentTemplateAccessOptions?.departments || [];
+    if (poolDepartments.length > 0) {
+        deptSelect.innerHTML = '<option value="">Все отделы</option>' +
+            poolDepartments.map(d => `<option value="${Number(d.id)}">${escapeHtml(d.name)}</option>`).join('');
+        return;
+    }
+
     try {
         const token = localStorage.getItem('token');
         const response = await fetch('/api/admin/departments/list', {
@@ -3237,12 +3823,29 @@ async function loadDepartmentsForSelector() {
         
         if (response.ok) {
             const data = await response.json();
-            const deptSelect = document.getElementById('userSelectorDepartment');
             deptSelect.innerHTML = '<option value="">Все отделы</option>' + 
                 (data.departments || []).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
         }
     } catch (error) {
         console.error('Error loading departments:', error);
+    }
+}
+
+// Роли в фильтре — из общего справочника, чтобы работали и нестандартные роли
+function populateUserSelectorRoleFilter() {
+    const roleSelect = document.getElementById('userSelectorRole');
+    const roles = documentTemplateAccessOptions?.roles || [];
+    if (!roleSelect || roles.length === 0) return;
+
+    const current = roleSelect.value;
+    roleSelect.innerHTML = '<option value="">Все роли</option>' + roles.map(role => {
+        const displayName = typeof roleDisplayName === 'function'
+            ? roleDisplayName(role)
+            : (role.name || '');
+        return `<option value="${Number(role.id)}">${escapeHtml(displayName)}</option>`;
+    }).join('');
+    if (Array.from(roleSelect.options).some(option => option.value === current)) {
+        roleSelect.value = current;
     }
 }
 
@@ -3266,8 +3869,9 @@ function applyUserFilters() {
         
         // Фильтр по роли
         let roleMatch = true;
-        if (roleFilter === 'admin') roleMatch = user.role_id === 1;
-        if (roleFilter === 'user') roleMatch = user.role_id === 2;
+        if (roleFilter === 'admin') roleMatch = Number(user.role_id) === 1;
+        else if (roleFilter === 'user') roleMatch = Number(user.role_id) === 2;
+        else if (roleFilter) roleMatch = String(user.role_id) === String(roleFilter);
         
         return searchMatch && deptMatch && roleMatch;
     });
@@ -3319,7 +3923,7 @@ function renderUserSelectorList() {
                         ${user.email ? ` |  ${escapeHtml(user.email)}` : ''}
                     </div>
                 </div>
-                <div class="user-badge">${user.role_id === 1 ? 'Админ' : 'Пользователь'}</div>
+                <div class="user-badge">${user.role_id === 1 ? 'Администратор' : 'Пользователь'}</div>
             </div>
         `;
     }).join('');
@@ -3366,29 +3970,43 @@ function confirmUserSelection() {
     closeUserSelectorModal();
 }
 
-// // Инициализация обработчиков селектора (вызвать в DOMContentLoaded)
-// function initUserSelectorHandlers() {
-//     const searchInput = document.getElementById('userSelectorSearch');
-//     if (searchInput) searchInput.addEventListener('input', applyUserFilters);
-    
-//     const deptSelect = document.getElementById('userSelectorDepartment');
-//     if (deptSelect) deptSelect.addEventListener('change', applyUserFilters);
-    
-//     const roleSelect = document.getElementById('userSelectorRole');
-//     if (roleSelect) roleSelect.addEventListener('change', applyUserFilters);
-    
-//     const sortSelect = document.getElementById('userSelectorSort');
-//     if (sortSelect) sortSelect.addEventListener('change', applyUserFilters);
-    
-//     const selectAllBtn = document.getElementById('selectAllBtn');
-//     if (selectAllBtn) selectAllBtn.addEventListener('click', selectAllUsers);
-    
-//     const clearAllBtn = document.getElementById('clearAllBtn');
-//     if (clearAllBtn) clearAllBtn.addEventListener('click', clearAllUsers);
-    
-//     const confirmBtn = document.getElementById('confirmUserSelectionBtn');
-//     if (confirmBtn) confirmBtn.addEventListener('click', confirmUserSelection);
-// }
+function initUserSelectorHandlers() {
+    const searchInput = document.getElementById('userSelectorSearch');
+    if (searchInput && searchInput.dataset.bound !== '1') {
+        searchInput.dataset.bound = '1';
+        searchInput.addEventListener('input', applyUserFilters);
+    }
+
+    const deptSelect = document.getElementById('userSelectorDepartment');
+    if (deptSelect && deptSelect.dataset.bound !== '1') {
+        deptSelect.dataset.bound = '1';
+        deptSelect.addEventListener('change', applyUserFilters);
+    }
+
+    const roleSelect = document.getElementById('userSelectorRole');
+    if (roleSelect && roleSelect.dataset.bound !== '1') {
+        roleSelect.dataset.bound = '1';
+        roleSelect.addEventListener('change', applyUserFilters);
+    }
+
+    const sortSelect = document.getElementById('userSelectorSort');
+    if (sortSelect && sortSelect.dataset.bound !== '1') {
+        sortSelect.dataset.bound = '1';
+        sortSelect.addEventListener('change', applyUserFilters);
+    }
+
+    const selectAllBtn = document.getElementById('selectAllBtn');
+    if (selectAllBtn && selectAllBtn.dataset.bound !== '1') {
+        selectAllBtn.dataset.bound = '1';
+        selectAllBtn.addEventListener('click', selectAllUsers);
+    }
+
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    if (clearAllBtn && clearAllBtn.dataset.bound !== '1') {
+        clearAllBtn.dataset.bound = '1';
+        clearAllBtn.addEventListener('click', clearAllUsers);
+    }
+}
 
 
 // =====================================================
@@ -3429,6 +4047,10 @@ window.clearAllUsers = clearAllUsers;
 window.confirmUserSelection = confirmUserSelection;
 // Автоинициализация при загрузке
 document.addEventListener('DOMContentLoaded', () => {
+    // На страницах без раздела шаблонов документов/процессов этот модуль не нужен.
+    if (!document.getElementById('docTemplatesGrid') && !document.getElementById('workflowTemplatesGrid')) {
+        return;
+    }
     // Ждём, пока currentUser будет доступен
     const checkAndInit = setInterval(() => {
         if (window.currentUser) {

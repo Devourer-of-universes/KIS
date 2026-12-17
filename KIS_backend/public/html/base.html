@@ -8,6 +8,7 @@
     <link rel="stylesheet" type="text/css" href="../styles/main.css" >
     <link rel="stylesheet" type="text/css" href="../styles/base.css" >
     <link rel="stylesheet" type="text/css" href="../styles/admin_base.css" >
+    <link rel="stylesheet" type="text/css" href="../styles/status-badges.css" >
 
 </head>
 <body>
@@ -946,12 +947,12 @@
                                         <button class="zoom-btn" data-zoom="month">Месяц</button>
                                     </div>
                                     <div class="gantt-nav">
-                                        <button class="gantt-nav-btn" id="ganttPrevBtn">◀</button>
+                                        <button class="gantt-nav-btn" id="ganttPrevBtn" title="Предыдущий период" aria-label="Предыдущий период"><img src="../materials/back.png" class="cal-nav-icon" alt=""></button>
                                         <span id="ganttMonthYear"></span>
-                                        <button class="gantt-nav-btn" id="ganttNextBtn">▶</button>
+                                        <button class="gantt-nav-btn" id="ganttNextBtn" title="Следующий период" aria-label="Следующий период"><img src="../materials/back.png" class="cal-nav-icon cal-nav-icon--next" alt=""></button>
                                         <button class="gantt-today-btn" id="ganttTodayBtn">Сегодня</button>
                                     </div>
-                                    <button class="gantt-export-btn" id="ganttExportBtn"><img src="../materials/icons8-скрепка-80.png" class="ui-icon ui-icon-sm" alt=""></button>
+                                    <button class="gantt-export-btn" id="ganttExportBtn" title="Экспорт PNG"><img src="../materials/icons8-скачать-96.png" class="ui-icon ui-icon-sm" alt=""> Экспорт</button>
                                 </div>
                             </div>
                             <div class="fullcalendar-card-body gantt-body">
@@ -1097,7 +1098,7 @@
                                         <path d="M19 12H5M12 19l-7-7 7-7"/>
                                     </svg>
                                 </button>
-                                <div class="task-id-badge" style="background: var(--c_acchalf); color: var(--c_acc);">Новый шаблон</div>
+                                <div class="task-id-badge">Новый шаблон</div>
                                 <input type="text" id="templateCreateName" class="task-title-input" placeholder="Введите название шаблона...">
                             </div>
                             <div class="task-header-right">
@@ -1221,7 +1222,7 @@
                         <div class="form-editor-header">
                             <div class="form-editor-title-section">
                                 <h2 id="taskViewTitle"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Задача</h2>
-                                <div class="form-editor-badge" id="taskViewStatusBadge">⏳ Ожидает</div>
+                                <div class="task-status-badge status-pending" id="taskViewStatusBadge">Ожидает</div>
                                 <span class="form-editor-number" id="taskViewId">№—</span>
                             </div>
                             <div class="form-editor-actions">

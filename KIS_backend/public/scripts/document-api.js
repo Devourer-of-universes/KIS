@@ -8,6 +8,7 @@ let documentsByMode = {
     'at-work': { list: [], original: [], sort: { field: null, direction: null }, search: '' },
     'archive': { list: [], original: [], sort: { field: null, direction: null }, search: '' }
 };
+window.documentsByMode = documentsByMode;
 
 // =====================================================
 // ЗАГРУЗКА ДОКУМЕНТОВ
@@ -92,6 +93,14 @@ function renderDocuments(mode) {
         );
     }
     
+    // Расширенный поиск (мультивыбор по колонкам)
+    if (typeof window.advancedSearchMatches === 'function') {
+        const advKey = ({ 'recent': 'recentDocs', 'at-work': 'atWorkDocs', 'archive': 'archiveDocs' })[mode];
+        if (advKey) {
+            documents = documents.filter(d => window.advancedSearchMatches(advKey, d));
+        }
+    }
+
     // Применяем сортировку
     if (data.sort.field && data.sort.direction) {
         documents = [...documents].sort((a, b) => {

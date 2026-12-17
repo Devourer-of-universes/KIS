@@ -18,6 +18,77 @@ let docCreateState = {
     isEdit: false
 };
 
+// Поля-даты и пары, для которых дата начала не может быть позже окончания.
+const DOC_DATE_FIELDS = [
+    'deadline', 'due_date', 'control_date', 'execution_date', 'term',
+    'start_date', 'end_date', 'reg_date', 'birthday'
+];
+const DOC_DATE_PAIRS = [
+    ['start_date', 'due_date', 'Дата начала', 'срок исполнения'],
+    ['start_date', 'end_date', 'Дата начала', 'дата окончания'],
+    ['start_date', 'deadline', 'Дата начала', 'крайний срок'],
+    ['reg_date', 'deadline', 'Дата регистрации', 'крайний срок'],
+    ['reg_date', 'execution_date', 'Дата регистрации', 'дата исполнения']
+];
+
+function findDocFieldInput(key) {
+    return Array.from(document.querySelectorAll('#docFormFields [data-field-key]'))
+        .find(el => el.dataset.fieldKey === key) || null;
+}
+
+function syncDocDateBounds() {
+    DOC_DATE_PAIRS.forEach(([startKey, endKey]) => {
+        const startEl = findDocFieldInput(startKey);
+        const endEl = findDocFieldInput(endKey);
+        if (!startEl || !endEl) return;
+        if (startEl.value) {
+            endEl.min = startEl.value;
+        } else {
+            endEl.removeAttribute('min');
+        }
+        if (endEl.value) {
+            startEl.max = endEl.value;
+        } else {
+            startEl.removeAttribute('max');
+        }
+    });
+}
+
+function validateDocFieldsBeforeSave(values) {
+    const fields = docCreateState.selectedTemplate?.template_data?.fields || [];
+    const missing = fields
+        .filter(field => field && field.required === true)
+        .filter(field => {
+            const value = values[field.key];
+            if (value && typeof value === 'object' && value.id) return false;
+            return value === undefined || value === null || String(value).trim() === '';
+        })
+        .map(field => field.label || field.key);
+    if (missing.length > 0) {
+        showToast('Заполните обязательные поля: ' + missing.join(', '), 'error');
+        return false;
+    }
+
+    const isValidDate = window.KISValidation?.isValidIsoDate || (v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')));
+    for (const key of DOC_DATE_FIELDS) {
+        const value = values[key];
+        if (value === undefined || value === null || value === '') continue;
+        if (!isValidDate(String(value))) {
+            showToast(`Поле «${key}» содержит некорректную дату`, 'error');
+            return false;
+        }
+    }
+    for (const [startKey, endKey, startLabel, endLabel] of DOC_DATE_PAIRS) {
+        const start = values[startKey];
+        const end = values[endKey];
+        if (start && end && String(start) > String(end)) {
+            showToast(`${startLabel} не может быть позже: ${endLabel}`, 'error');
+            return false;
+        }
+    }
+    return true;
+}
+
 // =====================================================
 // ВХОДНАЯ ТОЧКА
 // =====================================================
@@ -76,84 +147,85 @@ function openDocumentCreate() {
         
         // Формируем HTML
         let html = `
-            <div class="section-header">
-                <h2> Новый документ — выберите тип</h2>
-                <div class="table-controls">
-                    <div class="search-box">
-                        <input type="text" id="docTypeSearch" placeholder=" Поиск по типам..." class="search-input" oninput="filterDocTypeCards(this.value)">
-                    </div>
-                    <button class="sec-btn-close" onclick="closeWindow('base-section-doc-new')">
-                        <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
-                    </button>
+            <div class="modal-header type-selector-header">
+                <div class="type-selector-heading">
+                    <h2><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-inline" alt=""> Новый документ</h2>
+                    <p class="modal-subtitle">Выберите тип документа или создайте документ с нуля</p>
                 </div>
+                <button class="sec-btn-close" onclick="closeWindow('base-section-doc-new')">
+                    <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
+                </button>
             </div>
-            
-            <div class="type-list" id="docTypesList">
-        `;
-        
-        // Первая карточка — «Простой документ»
-        html += `
-            <button class="type-list-elem" data-type-id="__simple__" onclick="selectSimpleDocument()">
-                <div class="type-icon"></div>
-                <h4>Простой документ</h4>
-                <p class="type-desc">Создать документ без шаблона — только название и описание</p>
-                <div class="type-meta">Базовые поля</div>
-            </button>
+
+            <div class="modal-body type-selector-body">
+                <div class="type-selector-search">
+                    <img src="../materials/searching_icon.png" alt="" class="type-selector-search-icon">
+                    <input type="text" id="docTypeSearch" placeholder="Найти тип документа по названию..." oninput="filterDocTypeCards(this.value)">
+                </div>
+
+                <div class="type-selector-section">
+                    <div class="type-selector-section-title">С нуля</div>
+                    <div class="type-selector-list">
+                        <button class="type-list-elem type-selector-card" data-type-id="__simple__" onclick="selectSimpleDocument()">
+                            <div class="type-selector-card-icon"><img src="../materials/icons8-документ-96.png" alt=""></div>
+                            <div class="type-selector-card-body">
+                                <h4>Простой документ</h4>
+                                <p class="type-desc">Создать документ без шаблона — только название и описание</p>
+                                <span class="type-selector-card-meta">Базовые поля</span>
+                            </div>
+                            <span class="type-selector-card-action">Создать</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="type-selector-section">
+                    <div class="type-selector-section-title">Типы документов</div>
+                    <div class="type-selector-list" id="docTypesList">
         `;
         
         // Карточки типов
         for (const type of types) {
             const templatesCount = type.templates_count || 0;
             const hasTemplates = templatesCount > 0;
-            const icon = type.icon ? `<img src="../materials/document-icons/${type.icon}" alt="" onerror="this.parentElement.innerHTML=''">` : '';
+            const icon = type.icon
+                ? `<img src="../materials/document-icons/${type.icon}" alt="" onerror="this.parentElement.innerHTML=''">`
+                : '<img src="../materials/icons8-документ-96.png" alt="">';
             
             const metaText = hasTemplates 
                 ? `${templatesCount} ${plural(templatesCount, ['шаблон', 'шаблона', 'шаблонов'])}`
-                : 'Нет шаблонов';
+                : 'Нет шаблонов · обратитесь к администратору';
             
             const disabledAttr = hasTemplates ? '' : 'disabled';
             const disabledClass = hasTemplates ? '' : 'type-list-elem-disabled';
             const onclickAttr = hasTemplates ? `onclick="selectDocumentType(${type.id})"` : '';
-            const hintText = hasTemplates ? '' : '<div class="type-hint">Обратитесь к администратору</div>';
             
             html += `
-                <button class="type-list-elem ${disabledClass}" 
+                <button class="type-list-elem type-selector-card ${disabledClass}" 
                         data-type-id="${type.id}" 
                         data-type-name="${escapeHtmlAttr(type.name)}"
                         ${disabledAttr}
                         ${onclickAttr}>
-                    <div class="type-icon">${icon}</div>
-                    <h4>${escapeHtml(type.name)}</h4>
-                    <p class="type-desc">${escapeHtml(type.description || 'Без описания')}</p>
-                    <div class="type-meta">${metaText}</div>
-                    ${hintText}
+                    <div class="type-selector-card-icon">${icon}</div>
+                    <div class="type-selector-card-body">
+                        <h4>${escapeHtml(type.name)}</h4>
+                        <p class="type-desc">${escapeHtml(type.description || 'Без описания')}</p>
+                        <span class="type-selector-card-meta">${metaText}</span>
+                    </div>
+                    ${hasTemplates ? '<span class="type-selector-card-action">Выбрать</span>' : ''}
                 </button>
             `;
         }
         
-        html += `</div>`;
+        html += `</div>
+                </div>
+            </div>`;
         
         // Если типов нет вообще (кроме простого документа)
         if (types.length === 0) {
-            html = `
-                <div class="section-header">
-                    <h2> Новый документ</h2>
-                    <button class="sec-btn-close" onclick="closeWindow('base-section-doc-new')">
-                        <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
-                    </button>
-                </div>
-                <div class="type-list">
-                    <button class="type-list-elem" onclick="selectSimpleDocument()">
-                        <div class="type-icon"></div>
-                        <h4>Простой документ</h4>
-                        <p class="type-desc">Создать документ без шаблона — только название и описание</p>
-                        <div class="type-meta">Базовые поля</div>
-                    </button>
-                </div>
-                <div class="empty-templates" style="padding: 20px; text-align: center; color: var(--c_surf_txt);">
-                    Других типов документов пока нет. Обратитесь к администратору.
-                </div>
-            `;
+            html = html.replace(
+                '<div class="type-selector-list" id="docTypesList">',
+                '<div class="type-selector-list" id="docTypesList"><div class="type-selector-empty">Других типов документов пока нет. Обратитесь к администратору.</div>'
+            );
         }
         
         container.innerHTML = html;
@@ -161,14 +233,16 @@ function openDocumentCreate() {
     } catch (error) {
         console.error('Render doc types step error:', error);
         container.innerHTML = `
-            <div class="section-header">
-                <h2> Новый документ</h2>
+            <div class="modal-header type-selector-header">
+                <div class="type-selector-heading">
+                    <h2><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-inline" alt=""> Новый документ</h2>
+                </div>
                 <button class="sec-btn-close" onclick="closeWindow('base-section-doc-new')">
                     <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
                 </button>
             </div>
-            <div style="padding: 40px; text-align: center; color: var(--c_error);">
-                 ${escapeHtml(error.message)}
+            <div class="modal-body type-selector-body">
+                <div class="type-selector-error">${escapeHtml(error.message)}</div>
             </div>
         `;
     }
@@ -194,57 +268,75 @@ function openDocumentCreate() {
         docCreateState.templatesForType = templates;
         
         let html = `
-            <div class="section-header">
-                <div style="display: flex; align-items: center; gap: 12px;">
-                    <button class="doc-editor-back-btn" onclick="backToDocTypes()" title="Назад к типам">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M19 12H5M12 19l-7-7 7-7"/>
-                        </svg>
-                    </button>
-                    <h2> ${escapeHtml(type.name)} — выберите шаблон</h2>
-                </div>
-                <div class="table-controls">
-                    <div class="search-box">
-                        <input type="text" id="docTemplateSearch" placeholder=" Поиск по шаблонам..." class="search-input" oninput="filterDocTemplateCards(this.value)">
+            <div class="modal-header type-selector-header">
+                <div class="type-selector-heading">
+                    <div class="type-selector-title-row">
+                        <button class="doc-editor-back-btn" onclick="backToDocTypes()" title="Назад к типам">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M19 12H5M12 19l-7-7 7-7"/>
+                            </svg>
+                        </button>
+                        <h2>${escapeHtml(type.name)}</h2>
                     </div>
-                    <button class="sec-btn-close" onclick="closeWindow('base-section-doc-new')">
-                        <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
-                    </button>
+                    <p class="modal-subtitle">Выберите шаблон документа</p>
                 </div>
+                <button class="sec-btn-close" onclick="closeWindow('base-section-doc-new')">
+                    <img src="../materials/icons8-закрыть-96.png" alt="Закрыть">
+                </button>
             </div>
-            
-            <div class="type-list" id="docTemplatesList">
+
+            <div class="modal-body type-selector-body">
+                <div class="type-selector-search">
+                    <img src="../materials/searching_icon.png" alt="" class="type-selector-search-icon">
+                    <input type="text" id="docTemplateSearch" placeholder="Найти шаблон по названию..." oninput="filterDocTemplateCards(this.value)">
+                </div>
+
+                <div class="type-selector-section">
+                    <div class="type-selector-section-title">Готовые шаблоны</div>
+                    <div class="type-selector-list" id="docTemplatesList">
         `;
         
         for (const tmpl of templates) {
             const fieldsCount = tmpl.template_data?.fields?.length || 0;
-            const hasDocx = tmpl.template_file_uri ? '' : '';
             
             html += `
-                <button class="type-list-elem" 
+                <button class="type-list-elem type-selector-card" 
                         data-template-id="${tmpl.id}"
                         data-template-name="${escapeHtmlAttr(tmpl.name)}"
                         onclick="selectDocumentTemplate(${tmpl.id})">
-                    <div class="type-icon"></div>
-                    <h4>${escapeHtml(tmpl.name)}</h4>
-                    <p class="type-desc">${escapeHtml(tmpl.description || 'Без описания')}</p>
-                    <div class="type-meta">${hasDocx} ${fieldsCount} ${plural(fieldsCount, ['поле', 'поля', 'полей'])}</div>
+                    <div class="type-selector-card-icon"><img src="../materials/icons8-шаблон-64.png" alt=""></div>
+                    <div class="type-selector-card-body">
+                        <h4>${escapeHtml(tmpl.name)}</h4>
+                        <p class="type-desc">${escapeHtml(tmpl.description || 'Без описания')}</p>
+                        <span class="type-selector-card-meta">${fieldsCount} ${plural(fieldsCount, ['поле', 'поля', 'полей'])}</span>
+                    </div>
+                    <span class="type-selector-card-action">Выбрать</span>
                 </button>
             `;
         }
         
-        html += `</div>`;
+        if (templates.length === 0) {
+            html += '<div class="type-selector-empty">Для этого типа пока нет доступных шаблонов.</div>';
+        }
+        
+        html += `</div>
+                </div>
+            </div>`;
         container.innerHTML = html;
         
     } catch (error) {
         console.error('Render doc templates step error:', error);
         container.innerHTML = `
-            <div class="section-header">
-                <button class="doc-editor-back-btn" onclick="backToDocTypes()">← Назад</button>
-                <h2>Ошибка</h2>
+            <div class="modal-header type-selector-header">
+                <div class="type-selector-heading">
+                    <div class="type-selector-title-row">
+                        <button class="doc-editor-back-btn" onclick="backToDocTypes()" title="Назад к типам">←</button>
+                        <h2>Ошибка</h2>
+                    </div>
+                </div>
             </div>
-            <div style="padding: 40px; text-align: center; color: var(--c_error);">
-                 ${escapeHtml(error.message)}
+            <div class="modal-body type-selector-body">
+                <div class="type-selector-error">${escapeHtml(error.message)}</div>
             </div>
         `;
     }
@@ -450,30 +542,30 @@ function renderDocumentForm() {
                                     data-field-key="${escapeHtmlAttr(field.key)}" 
                                     placeholder="${escapeHtmlAttr(field.placeholder || '')}" 
                                     value="${escapeHtmlAttr(value)}"
-                                    oninput="onDocFieldChange('${escapeHtmlAttr(field.key)}', this.value)">`;
+                                    oninput="onDocFieldChange(${escapeHtmlAttr(JSON.stringify(field.key))}, this.value)">`;
                 break;
             case 'textarea':
                 inputHtml = `<textarea data-field-key="${escapeHtmlAttr(field.key)}" 
                                        rows="4"
                                        placeholder="${escapeHtmlAttr(field.placeholder || '')}"
-                                       oninput="onDocFieldChange('${escapeHtmlAttr(field.key)}', this.value)">${escapeHtml(value)}</textarea>`;
+                                       oninput="onDocFieldChange(${escapeHtmlAttr(JSON.stringify(field.key))}, this.value)">${escapeHtml(value)}</textarea>`;
                 break;
             case 'number':
                 inputHtml = `<input type="number" 
                                     data-field-key="${escapeHtmlAttr(field.key)}" 
                                     placeholder="${escapeHtmlAttr(field.placeholder || '')}" 
                                     value="${escapeHtmlAttr(value)}"
-                                    oninput="onDocFieldChange('${escapeHtmlAttr(field.key)}', this.value)">`;
+                                    oninput="onDocFieldChange(${escapeHtmlAttr(JSON.stringify(field.key))}, this.value)">`;
                 break;
             case 'date':
                 inputHtml = `<input type="date" 
                                     data-field-key="${escapeHtmlAttr(field.key)}" 
                                     value="${escapeHtmlAttr(value)}"
-                                    onchange="onDocFieldChange('${escapeHtmlAttr(field.key)}', this.value)">`;
+                                    onchange="onDocFieldChange(${escapeHtmlAttr(JSON.stringify(field.key))}, this.value)">`;
                 break;
             case 'select':
                 inputHtml = `<select data-field-key="${escapeHtmlAttr(field.key)}" 
-                                    onchange="onDocFieldChange('${escapeHtmlAttr(field.key)}', this.value)">
+                                    onchange="onDocFieldChange(${escapeHtmlAttr(JSON.stringify(field.key))}, this.value)">
                     <option value="">${escapeHtmlAttr(field.placeholder || '— Выберите —')}</option>
                     ${(field.options || []).map(opt => 
                         `<option value="${escapeHtmlAttr(opt)}" ${value === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>`
@@ -485,14 +577,14 @@ function renderDocumentForm() {
                     <input type="checkbox" 
                            data-field-key="${escapeHtmlAttr(field.key)}" 
                            ${value === true || value === 'true' ? 'checked' : ''}
-                           onchange="onDocFieldChange('${escapeHtmlAttr(field.key)}', this.checked)">
+                           onchange="onDocFieldChange(${escapeHtmlAttr(JSON.stringify(field.key))}, this.checked)">
                     <span>${escapeHtml(field.placeholder || 'Да')}</span>
                 </label>`;
                 break;
             case 'user':
                 inputHtml = `<div class="doc-form-user-picker">
                     <button type="button" class="doc-form-user-display" 
-                            onclick="openUserSelectorForDocField('${escapeHtmlAttr(field.key)}')">
+                            onclick="openUserSelectorForDocField(${escapeHtmlAttr(JSON.stringify(field.key))})">
                         ${value ? escapeHtml(value.full_name || value) : ' Выбрать пользователя'}
                     </button>
                 </div>`;
@@ -500,7 +592,7 @@ function renderDocumentForm() {
             case 'counterparty':
                 inputHtml = `<div class="doc-form-user-picker">
                     <button type="button" class="doc-form-user-display" 
-                            onclick="openCounterpartySelectorForDocField('${escapeHtmlAttr(field.key)}')">
+                            onclick="openCounterpartySelectorForDocField(${escapeHtmlAttr(JSON.stringify(field.key))})">
                         ${value ? escapeHtml(value.name || value) : ' Выбрать контрагента'}
                     </button>
                 </div>`;
@@ -509,7 +601,7 @@ function renderDocumentForm() {
                 inputHtml = `<input type="text" 
                                     data-field-key="${escapeHtmlAttr(field.key)}" 
                                     value="${escapeHtmlAttr(value)}"
-                                    oninput="onDocFieldChange('${escapeHtmlAttr(field.key)}', this.value)">`;
+                                    oninput="onDocFieldChange(${escapeHtmlAttr(JSON.stringify(field.key))}, this.value)">`;
         }
         
         return `
@@ -519,10 +611,24 @@ function renderDocumentForm() {
             </div>
         `;
     }).join('');
+
+    syncDocDateBounds();
 }
 
 function onDocFieldChange(key, value) {
     docCreateState.fieldValues[key] = value;
+    if (DOC_DATE_FIELDS.includes(key)) {
+        syncDocDateBounds();
+        const pair = DOC_DATE_PAIRS.find(([startKey, endKey]) => startKey === key || endKey === key);
+        if (pair) {
+            const [startKey, endKey, startLabel, endLabel] = pair;
+            const start = docCreateState.fieldValues[startKey];
+            const end = docCreateState.fieldValues[endKey];
+            if (start && end && String(start) > String(end) && window.KISValidation?.showError) {
+                window.KISValidation.showError(`${startLabel} не может быть позже: ${endLabel}`);
+            }
+        }
+    }
     debouncedRefreshPreview();
 }
 
@@ -634,6 +740,9 @@ function debouncedRefreshPreview() {
     }
     
     // Собираем значения полей
+    if (!validateDocFieldsBeforeSave(docCreateState.fieldValues)) {
+        return;
+    }
     const fieldValues = { ...docCreateState.fieldValues };
     Object.keys(fieldValues).forEach(key => {
         const val = fieldValues[key];
@@ -838,7 +947,7 @@ function openCounterpartyPickerModal(counterparties, fieldKey) {
                                  data-cp-id="${cp.id}"
                                  data-cp-name="${escapeHtmlAttr(cp.name)}"
                                  data-cp-search="${escapeHtmlAttr((cp.name + ' ' + (cp.inn || '')).toLowerCase())}"
-                                 onclick="selectCounterpartyForDocField('${escapeHtmlAttr(fieldKey)}', ${cp.id}, '${escapeHtmlAttr(cp.name)}')"
+                                 onclick="selectCounterpartyForDocField(${escapeHtmlAttr(JSON.stringify(fieldKey))}, ${cp.id}, ${escapeHtmlAttr(JSON.stringify(cp.name))})"
                                  style="padding: 12px 16px; border-bottom: 1px solid var(--c_surf_txt); cursor: pointer; transition: background 0.2s;">
                                 <div style="font-weight: 600;">${escapeHtml(cp.name)}</div>
                                 ${cp.inn ? `<div style="font-size: 12px; color: var(--c_surf_txt); margin-top: 2px;">ИНН: ${escapeHtml(cp.inn)}</div>` : ''}

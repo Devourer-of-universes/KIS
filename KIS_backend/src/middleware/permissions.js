@@ -27,8 +27,9 @@ const checkPermission = (resource, action = 'view') => {
             const permissions = result.rows[0].permissions || {};
             
             const resPerm = permissions[resource];
-            const val = resPerm && typeof resPerm === 'object' ? resPerm[action] : resPerm;
-            const hasPermission = permissions.all === true || resPerm === true || val === true || val === 'all' || (Array.isArray(val) && val.length > 0);
+            const val = resPerm && typeof resPerm === 'object' && !Array.isArray(resPerm) ? resPerm[action] : resPerm;
+            // Строгая семантика: массивы и произвольные строки больше не дают доступ.
+            const hasPermission = permissions.all === true || resPerm === true || val === true || val === 'all';
             if (!hasPermission) {
                 return res.status(403).json({ error: `Нет права на ${action} ресурса ${resource}` });
             }
@@ -66,7 +67,8 @@ const adminPanelAccess = async (req, res, next) => {
         const permissions = result.rows[0].permissions || {};
         
         const ap = permissions.admin_panel;
-        const hasAdminPanel = permissions.all === true || ap === true || ap === 'all' || (ap && typeof ap === 'object' && (ap.access === true || ap.access === 'all'));
+        const hasAdminPanel = permissions.all === true || ap === true || ap === 'all' ||
+            (ap && typeof ap === 'object' && !Array.isArray(ap) && (ap.access === true || ap.access === 'all'));
         if (!hasAdminPanel) {
             return res.status(403).json({ error: 'Доступ к панели администратора запрещён' });
         }

@@ -5,6 +5,10 @@ const fs = require('fs');
 const path = require('path');
 const { authMiddleware } = require('../middleware/auth');
 const { query, transaction } = require('../config/database');
+const { requireDocumentAccess } = require('../utils/documentAccess');
+const { signDocument, verifyDocumentSignature, buildSignaturePayload } = require('../utils/signature');
+const { resolvePublicUri } = require('../utils/safePaths');
+const { assertTransition } = require('../utils/documentStateMachine');
 
 // =====================================================
 // ПОДПИСИ ДОКУМЕНТОВ (заглушка ЭЦП)
@@ -84,7 +88,7 @@ async function canSign(documentId, userId, isSuperAdmin = false) {
 // ПОДПИСАТЬ ДОКУМЕНТ
 // =====================================================
 
-router.post('/documents/:id/sign', authMiddleware, async (req, res) => {
+router.post('/documents/:id/sign', authMiddleware, requireDocumentAccess('view'), async (req, res) => {
     try {
         const { id } = req.params;
         const { comment = null } = req.body;
@@ -126,15 +130,29 @@ router.post('/documents/:id/sign', authMiddleware, async (req, res) => {
             // Считаем хэш файла
             let fileHash = null;
             if (versionResult.rows[0]?.file_uri) {
-                const filePath = path.join(__dirname, '../../public', versionResult.rows[0].file_uri);
-                fileHash = calculateFileHash(filePath);
+                try {
+                    const filePath = resolvePublicUri(path.join(__dirname, '../../public'), versionResult.rows[0].file_uri);
+                    fileHash = calculateFileHash(filePath);
+                } catch (e) {
+                    throw new Error('Некорректный путь файла версии');
+                }
             }
             
+            // HMAC подлинности подписи (защита от подмены полей в БД)
+            const signedAt = new Date().toISOString();
+            const { payload_hash, signature_value } = signDocument({
+                documentId: Number(id),
+                versionId,
+                userId: req.userId,
+                fileHash,
+                signedAt
+            });
+
             // Создаём запись о подписи
             const sigResult = await client.query(
                 `INSERT INTO document_signatures 
-                 (document_id, version_id, user_id, signature_type, ip_address, user_agent, file_hash)
-                 VALUES ($1, $2, $3, 'simple', $4, $5, $6)
+                 (document_id, version_id, user_id, signature_type, ip_address, user_agent, file_hash, signed_at, payload_hash, signature_value)
+                 VALUES ($1, $2, $3, 'simple', $4, $5, $6, $7, $8, $9)
                  RETURNING *`,
                 [
                     id, 
@@ -142,7 +160,10 @@ router.post('/documents/:id/sign', authMiddleware, async (req, res) => {
                     req.userId,
                     req.ip || null,
                     req.headers['user-agent'] || null,
-                    fileHash
+                    fileHash,
+                    signedAt,
+                    payload_hash,
+                    signature_value
                 ]
             );
             
@@ -181,12 +202,13 @@ router.post('/documents/:id/sign', authMiddleware, async (req, res) => {
             const nextStep = steps[currentStepIndex + 1];
             const isFinished = !nextStep;
             
-            // Обновляем статус документа
+            // Обновляем статус документа только по правилам конечного автомата
             let newStatus = 'on_approval';
             if (isFinished) {
                 // Все шаги пройдены — документ подписан
                 newStatus = 'signed';
             }
+            assertTransition(check.document.status, newStatus);
             
             const docUpdate = await client.query(
                 `UPDATE documents SET status = $1, updated_at = CURRENT_TIMESTAMP
@@ -246,19 +268,9 @@ router.post('/documents/:id/sign', authMiddleware, async (req, res) => {
 // СПИСОК ПОДПИСЕЙ ДОКУМЕНТА
 // =====================================================
 
-router.get('/documents/:id/signatures', authMiddleware, async (req, res) => {
+router.get('/documents/:id/signatures', authMiddleware, requireDocumentAccess('view'), async (req, res) => {
     try {
         const { id } = req.params;
-        
-        // Проверяем доступ к документу
-        const docResult = await query(
-            `SELECT created_by FROM documents WHERE id = $1 AND deleted_at IS NULL`,
-            [id]
-        );
-        
-        if (docResult.rows.length === 0) {
-            return res.status(404).json({ error: 'Документ не найден' });
-        }
         
         const result = await query(
             `SELECT ds.*, 
@@ -285,7 +297,7 @@ router.get('/documents/:id/signatures', authMiddleware, async (req, res) => {
         res.json({ signatures });
     } catch (error) {
         console.error('Get signatures error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -293,7 +305,7 @@ router.get('/documents/:id/signatures', authMiddleware, async (req, res) => {
 // ОТОЗВАТЬ ПОДПИСЬ
 // =====================================================
 
-router.delete('/documents/:docId/signatures/:sigId', authMiddleware, async (req, res) => {
+router.delete('/documents/:docId/signatures/:sigId', authMiddleware, requireDocumentAccess('view'), async (req, res) => {
     try {
         const { docId, sigId } = req.params;
         
@@ -321,7 +333,7 @@ router.delete('/documents/:docId/signatures/:sigId', authMiddleware, async (req,
                 [docId]
             );
             
-            if (docResult.rows[0].status === 'archived') {
+            if (!docResult.rows.length || docResult.rows[0].status === 'archived') {
                 throw new Error('Нельзя отозвать подпись из архивного документа');
             }
             
@@ -362,6 +374,7 @@ router.delete('/documents/:docId/signatures/:sigId', authMiddleware, async (req,
                     );
                     
                     // Документ снова в on_approval
+                    assertTransition(docResult.rows[0].status, 'on_approval');
                     await client.query(
                         `UPDATE documents SET status = 'on_approval', updated_at = CURRENT_TIMESTAMP 
                          WHERE id = $1`,
@@ -384,7 +397,7 @@ router.delete('/documents/:docId/signatures/:sigId', authMiddleware, async (req,
 // ПРОВЕРИТЬ ПОДПИСЬ ТЕКУЩЕГО ПОЛЬЗОВАТЕЛЯ
 // =====================================================
 
-router.get('/documents/:id/my-signature', authMiddleware, async (req, res) => {
+router.get('/documents/:id/my-signature', authMiddleware, requireDocumentAccess('view'), async (req, res) => {
     try {
         const { id } = req.params;
         
@@ -404,7 +417,7 @@ router.get('/documents/:id/my-signature', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Get my signature error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -412,7 +425,7 @@ router.get('/documents/:id/my-signature', authMiddleware, async (req, res) => {
 // ПРОВЕРИТЬ ПОДЛИННОСТЬ ПОДПИСИ (по хэшу)
 // =====================================================
 
-router.get('/documents/:docId/signatures/:sigId/verify', authMiddleware, async (req, res) => {
+router.get('/documents/:docId/signatures/:sigId/verify', authMiddleware, requireDocumentAccess('view'), async (req, res) => {
     try {
         const { docId, sigId } = req.params;
         
@@ -438,23 +451,55 @@ router.get('/documents/:docId/signatures/:sigId/verify', authMiddleware, async (
             });
         }
         
-        // Считаем актуальный хэш
-        const filePath = path.join(__dirname, '../../public', sig.version_file_uri);
-        const currentHash = calculateFileHash(filePath);
+        let currentHash;
+        try {
+            const filePath = resolvePublicUri(path.join(__dirname, '../../public'), sig.version_file_uri);
+            currentHash = calculateFileHash(filePath);
+        } catch (e) {
+            return res.json({ verified: false, message: 'Некорректный путь подписанного файла' });
+        }
         
-        const verified = currentHash === sig.file_hash;
+        const hashMatches = currentHash === sig.file_hash;
+        
+        // Устаревшие записи без HMAC: доступна только проверка хэша файла
+        if (!sig.signature_value || !sig.payload_hash) {
+            return res.json({
+                verified: hashMatches,
+                legacy: true,
+                stored_hash: sig.file_hash,
+                current_hash: currentHash,
+                message: hashMatches
+                    ? 'Хэш файла совпадает (устаревшая подпись без HMAC)'
+                    : 'Подпись НЕдействительна: файл был изменён после подписания'
+            });
+        }
+        
+        const hmacValid = verifyDocumentSignature(sig);
+        const payload = buildSignaturePayload({
+            documentId: sig.document_id,
+            versionId: sig.version_id,
+            userId: sig.user_id,
+            fileHash: sig.file_hash,
+            signedAt: sig.signed_at ? new Date(sig.signed_at).toISOString() : ''
+        });
+        const expectedPayloadHash = crypto.createHash('sha256').update(payload).digest('hex');
+        const payloadMatches = expectedPayloadHash === sig.payload_hash;
+        const verified = hmacValid === true && payloadMatches && hashMatches;
         
         res.json({ 
             verified,
+            hmac_valid: hmacValid,
+            payload_valid: payloadMatches,
+            file_hash_valid: hashMatches,
             stored_hash: sig.file_hash,
             current_hash: currentHash,
-            message: verified 
-                ? 'Подпись действительна, файл не изменён' 
-                : 'Подпись НЕдействительна: файл был изменён после подписания'
+            message: verified
+                ? 'Подпись действительна: HMAC и хэш файла совпадают'
+                : 'Подпись НЕдействительна: HMAC или хэш файла не совпадает'
         });
     } catch (error) {
         console.error('Verify signature error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Ошибка проверки подписи' });
     }
 });
 
@@ -462,7 +507,7 @@ router.get('/documents/:docId/signatures/:sigId/verify', authMiddleware, async (
 // ПРОВЕРИТЬ, МОЖЕТ ЛИ ТЕКУЩИЙ ПОЛЬЗОВАТЕЛЬ ПОДПИСАТЬ
 // =====================================================
 
-router.get('/documents/:id/can-sign', authMiddleware, async (req, res) => {
+router.get('/documents/:id/can-sign', authMiddleware, requireDocumentAccess('view'), async (req, res) => {
     try {
         const { id } = req.params;
         
@@ -475,7 +520,7 @@ router.get('/documents/:id/can-sign', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Check can sign error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 

@@ -1,7 +1,7 @@
 const { query } = require('../config/database');
 const bcrypt = require('bcryptjs');
 
-// Параметры супер-админа
+// Параметры супер-админа. Пароль больше не хранится в коде — только в окружении.
 const SUPER_ADMIN = {
     username: 'admin',
     email: 'admin@company.ru',
@@ -9,27 +9,75 @@ const SUPER_ADMIN = {
     surname: 'Системный',
     name: 'Администратор',
     patronymic: '',
-    password: 'admin123',  // Стандартный пароль
-    roleId: 1  // admin
+    roleId: 1
 };
 
-// Проверка и создание супер-админа
 async function initSuperAdmin() {
     try {
-        // Проверяем, существует ли уже пользователь с role_id = 1
-        const existingAdmin = await query(
-            `SELECT id, username FROM users WHERE role_id = 1 LIMIT 1`
+        // Системный администратор всегда один. Флаг — единственный признак,
+        // роль администратора (role_id = 1) могут иметь и обычные администраторы.
+        const superAdmins = await query(
+            `SELECT id, username, status, deleted_at FROM users
+             WHERE is_super_admin = true
+             ORDER BY (deleted_at IS NULL) DESC, id ASC`
         );
-        
-        if (existingAdmin.rows.length > 0) {
-            console.log('✅ Администратор уже существует:', existingAdmin.rows[0].username);
-            console.log('   Если забыли пароль, используйте восстановление');
+
+        if (superAdmins.rows.length > 0) {
+            const primary = superAdmins.rows[0];
+
+            // Гарантируем ровно один флаг системного администратора.
+            if (superAdmins.rows.length > 1) {
+                await query(
+                    `UPDATE users SET is_super_admin = false
+                     WHERE is_super_admin = true AND id <> $1`,
+                    [primary.id]
+                );
+                console.log('🔧 Лишние флаги системного администратора сняты. Оставлен:', primary.username);
+            }
+
+            // Системный администратор неудаляем: если учётную запись
+            // пометили удалённой или заблокировали в обход API — восстанавливаем.
+            if (primary.deleted_at || primary.status !== 'active') {
+                await query(
+                    `UPDATE users SET deleted_at = NULL, status = 'active' WHERE id = $1`,
+                    [primary.id]
+                );
+                console.log('🔧 Системный администратор восстановлен:', primary.username);
+            }
+
+            console.log('✅ Системный администратор уже существует:', primary.username);
             return;
         }
-        
-        console.log('🔧 Создание супер-администратора...');
-        
-        // 1. Убеждаемся, что роль admin существует
+
+        // Флага нет (например, БД обновлена со старой версии). Назначаем
+        // существующую учётную запись admin, чтобы не дублировать логин.
+        const legacyAdmin = await query(
+            `SELECT id, username FROM users
+             WHERE username = $1 AND deleted_at IS NULL
+             LIMIT 1`,
+            [SUPER_ADMIN.username]
+        );
+
+        if (legacyAdmin.rows.length > 0) {
+            const legacyId = legacyAdmin.rows[0].id;
+            await query(`UPDATE users SET is_super_admin = true WHERE id = $1`, [legacyId]);
+            await query(
+                `UPDATE users SET is_super_admin = false
+                 WHERE is_super_admin = true AND id <> $1`,
+                [legacyId]
+            );
+            console.log('✅ Учётная запись назначена системным администратором:', legacyAdmin.rows[0].username);
+            return;
+        }
+
+        const initialPassword = process.env.INITIAL_ADMIN_PASSWORD;
+        if (!initialPassword || initialPassword.length < 12) {
+            console.error('❌ INITIAL_ADMIN_PASSWORD не задан или короче 12 символов. Системный админ не создан.');
+            return;
+        }
+
+        console.log('🔧 Создание системного администратора...');
+
         const roleCheck = await query(`SELECT id FROM roles WHERE id = 1`);
         if (roleCheck.rows.length === 0) {
             await query(
@@ -37,8 +85,7 @@ async function initSuperAdmin() {
             );
             console.log('   ✅ Роль admin создана');
         }
-        
-        // 2. Создаём должность (без ON CONFLICT)
+
         let postId = null;
         const postCheck = await query(`SELECT id FROM posts WHERE name = 'Супер-администратор'`);
         if (postCheck.rows.length === 0) {
@@ -50,8 +97,7 @@ async function initSuperAdmin() {
         } else {
             postId = postCheck.rows[0].id;
         }
-        
-        // 3. Создаём подразделение
+
         let deptId = null;
         const deptCheck = await query(`SELECT id FROM departments WHERE name = 'Администрирование'`);
         if (deptCheck.rows.length === 0) {
@@ -63,29 +109,23 @@ async function initSuperAdmin() {
         } else {
             deptId = deptCheck.rows[0].id;
         }
-        
-        // 4. Создаём супер-админа
-        const salt = await bcrypt.genSalt(10);
-        const passwordHash = await bcrypt.hash(SUPER_ADMIN.password, salt);
-        
+
+        const salt = await bcrypt.genSalt(12);
+        const passwordHash = await bcrypt.hash(initialPassword, salt);
+
         const result = await query(
             `INSERT INTO users (username, surname, name, patronymic, email, tel_num, password_hash, role_id, post_id, department_id, status, is_super_admin)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active', true)
-            RETURNING id, username, email, role_id, is_super_admin`,
-            [SUPER_ADMIN.username, SUPER_ADMIN.surname, SUPER_ADMIN.name, SUPER_ADMIN.patronymic, 
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active', true)
+             RETURNING id, username, email, role_id, is_super_admin`,
+            [SUPER_ADMIN.username, SUPER_ADMIN.surname, SUPER_ADMIN.name, SUPER_ADMIN.patronymic,
              SUPER_ADMIN.email, SUPER_ADMIN.telNum, passwordHash, SUPER_ADMIN.roleId, postId, deptId]
         );
-        
-        console.log('\n✅ СУПЕР-АДМИНИСТРАТОР СОЗДАН!');
-        console.log('═══════════════════════════════════════════════');
-        console.log(`   Логин: ${SUPER_ADMIN.username}`);
-        console.log(`   Пароль: ${SUPER_ADMIN.password}`);
-        console.log('═══════════════════════════════════════════════');
-        console.log('   ⚠️ Пожалуйста, смените пароль при первом входе!\n');
-        
+
+        console.log('✅ Супер-администратор создан:', result.rows[0].username);
+        console.log('   Пароль задан через INITIAL_ADMIN_PASSWORD. Смените его после первого входа.');
+
     } catch (error) {
         console.error('❌ Ошибка создания супер-администратора:', error.message);
-        console.error('Детали:', error);
     }
 }
 

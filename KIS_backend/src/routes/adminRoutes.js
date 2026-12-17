@@ -1,24 +1,54 @@
 const express = require('express');
 const router = express.Router();
-const { authMiddleware, adminMiddleware } = require('../middleware/auth');
+const { authMiddleware, adminMiddleware, superAdminMiddleware, requireAdminApi } = require('../middleware/auth');
 const { query } = require('../config/database');
 const bcrypt = require('bcryptjs');
 const { checkPermission, adminPanelAccess } = require('../middleware/permissions');
-const { getSystemSettings, upsertSystemSettings, resetSystemSettings } = require('../utils/systemSettings');
+const { writeAuditLog } = require('../middleware/audit');
+const { getSystemSettings, upsertSystemSettings, resetSystemSettings, SettingsValidationError } = require('../utils/systemSettings');
 const { runAutoArchive } = require('../utils/documentArchiveScheduler');
+const { hideSuperAdminSql } = require('../utils/userVisibility');
+const { buildBaseUsername, normalizeUsername, makeUniqueUsername } = require('../utils/username');
+const {
+    parseDateRange,
+    parseDateOnly,
+    parseIsoDateTime,
+    safePagination,
+    validateBirthday,
+    validateEmail,
+    validatePhone,
+    handleValidation
+} = require('../utils/validation');
 
+// Весь /api/admin закрыт по умолчанию. Личные маршруты и чтение своих прав — исключения.
+router.use(authMiddleware);
+router.use(requireAdminApi);
+
+// Строгая нормализация прав: массивы и произвольные строки не допускаются.
+function normalizePermissions(input) {
+    if (input === undefined || input === null) return {};
+    if (typeof input !== 'object' || Array.isArray(input)) {
+        throw new Error('Права должны быть объектом');
+    }
+    const clean = {};
+    for (const [key, value] of Object.entries(input)) {
+        if (Array.isArray(value)) throw new Error('Массивы в правах не допускаются');
+        if (typeof value === 'boolean' || ['all', 'own', 'view', 'edit', 'create', 'delete', 'manage'].includes(value)) {
+            clean[key] = value;
+        } else if (value && typeof value === 'object') {
+            clean[key] = normalizePermissions(value);
+        }
+    }
+    return clean;
+}
 
 // ========== УПРАВЛЕНИЕ ПОЛЬЗОВАТЕЛЯМИ ==========
 
 // Получение всех пользователей (с пагинацией и поиском)
 router.get('/users', authMiddleware, adminPanelAccess, checkPermission('users', 'view'), async (req, res) => {
-    console.log('🔍 Current user:', JSON.stringify(req.user, null, 2));
-    console.log('🔍 is_super_admin:', req.user?.is_super_admin);
      try {
         const { search = '', limit = 50, offset = 0 } = req.query;
         const currentUser = req.user;
-        
-        console.log('Current user is_super_admin:', currentUser.is_super_admin);
         
         let queryText = `
             SELECT u.id, u.username, u.surname, u.name, u.patronymic, 
@@ -62,7 +92,31 @@ router.get('/users', authMiddleware, adminPanelAccess, checkPermission('users', 
         });
     } catch (error) {
         console.error('Get users error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+    }
+});
+
+// Подбор уникального логина для формы создания пользователя.
+// Полные тёзки и совпадения «фамилия + первая буква имени» получают цифровой суффикс.
+router.get('/users/suggest-login', authMiddleware, adminPanelAccess, checkPermission('users', 'create'), async (req, res) => {
+    try {
+        const surname = String(req.query.surname || '').trim();
+        const name = String(req.query.name || '').trim();
+
+        if (!surname || !name) {
+            return res.status(400).json({ error: 'Укажите фамилию и имя' });
+        }
+
+        const base = buildBaseUsername(surname, name);
+        if (!base) {
+            return res.status(400).json({ error: 'Не удалось сформировать логин из имени и фамилии' });
+        }
+
+        const login = await makeUniqueUsername(query, base);
+        res.json({ login, base });
+    } catch (error) {
+        console.error('Suggest login error:', error);
+        res.status(500).json({ error: 'Не удалось подобрать логин' });
     }
 });
 
@@ -94,14 +148,14 @@ router.get('/users/:id', authMiddleware, async (req, res) => {
         
         // Если запрашивают супер-админа, а текущий пользователь не супер-админ
         if (user.is_super_admin && !currentUser.is_super_admin) {
-            return res.status(403).json({ error: 'Доступ запрещён' });
+            return res.status(404).json({ error: 'Пользователь не найден' });
         }
         
         delete user.password_hash;
         res.json({ user });
     } catch (error) {
         console.error('Get user error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Получение истории действий пользователя (только для админпанели)
@@ -132,7 +186,7 @@ router.get('/users/:id/history', authMiddleware, adminPanelAccess, checkPermissi
         });
     } catch (error) {
         console.error('Get user history error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Создание пользователя (админом)
@@ -147,21 +201,44 @@ router.post('/users', authMiddleware, adminPanelAccess, checkPermission('users',
         if (!username || !surname || !name || !email || !telNum || !password) {
             return res.status(400).json({ error: 'Заполните все обязательные поля' });
         }
+        const desiredUsername = normalizeUsername(username) || buildBaseUsername(surname, name);
+        if (!desiredUsername || desiredUsername.length < 3) {
+            return res.status(400).json({ error: 'Имя пользователя должно быть от 3 до 50 символов' });
+        }
+        if (String(password).length < 6) {
+            return res.status(400).json({ error: 'Пароль должен быть не менее 6 символов' });
+        }
+        const emailNormalized = validateEmail(email, { required: true });
+        const phoneNormalized = validatePhone(telNum, { required: true });
+        const birthdayNormalized = validateBirthday(birthday);
+        const startDateNormalized = parseDateOnly(startDate, 'дата начала работы');
+
+        if (Number(roleId) === 1 && req.user?.is_super_admin !== true) {
+            return res.status(403).json({ error: 'Создавать администраторов может только супер-администратор' });
+        }
+        if (Number(roleId) === 1 || req.user?.is_super_admin !== true) {
+            const roleCheck = await query(`SELECT id FROM roles WHERE id = $1`, [roleId]);
+            if (roleCheck.rows.length === 0) {
+                return res.status(400).json({ error: 'Роль не найдена' });
+            }
+        }
         
         // Проверка уникальности
-        const existingEmail = await query('SELECT id FROM users WHERE email = $1', [email]);
+        const existingEmail = await query('SELECT id FROM users WHERE email = $1', [emailNormalized]);
         if (existingEmail.rows.length > 0) {
             return res.status(400).json({ error: 'Email уже используется' });
         }
         
-        const existingUsername = await query('SELECT id FROM users WHERE username = $1', [username]);
-        if (existingUsername.rows.length > 0) {
-            return res.status(400).json({ error: 'Имя пользователя уже занято' });
-        }
-        
-        const existingPhone = await query('SELECT id FROM users WHERE tel_num = $1', [telNum]);
+        const existingPhone = await query('SELECT id FROM users WHERE tel_num = $1', [phoneNormalized]);
         if (existingPhone.rows.length > 0) {
             return res.status(400).json({ error: 'Телефон уже используется' });
+        }
+
+        // Даже если клиент прислал занятый логин (или два администратора работают
+        // одновременно), создаём пользователя с уникальным логином.
+        const finalUsername = await makeUniqueUsername(query, desiredUsername);
+        if (!finalUsername) {
+            return res.status(400).json({ error: 'Не удалось сформировать уникальный логин' });
         }
         
         const salt = await bcrypt.genSalt(10);
@@ -171,13 +248,17 @@ router.post('/users', authMiddleware, adminPanelAccess, checkPermission('users',
             `INSERT INTO users (username, surname, name, patronymic, birthday, post_id, department_id, email, tel_num, password_hash, role_id, status, start_date)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active', $12)
              RETURNING id, username, surname, name, email, tel_num, status, role_id`,
-            [username, surname, name, patronymic || null, birthday, postId || null, departmentId || null, email, telNum, passwordHash, roleId, startDate || null]
+            [finalUsername, surname, name, patronymic || null, birthdayNormalized, postId || null, departmentId || null, emailNormalized, phoneNormalized, passwordHash, roleId, startDateNormalized]
         );
         
         res.status(201).json({ success: true, user: result.rows[0] });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
+        if (error.code === '23505') {
+            return res.status(400).json({ error: 'Email, телефон или имя пользователя уже используется' });
+        }
         console.error('Create user error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // POST /users/change-password — для смены своего пароля
@@ -211,11 +292,12 @@ router.post('/users/change-password', authMiddleware, async (req, res) => {
         const newHash = await bcrypt.hash(newPassword, salt);
         
         await query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [newHash, userId]);
+        await query(`UPDATE sessions SET is_active = false, is_current = false WHERE user_id = $1`, [userId]);
         
-        res.json({ success: true, message: 'Пароль успешно изменён' });
+        res.json({ success: true, message: 'Пароль изменён. Войдите снова.' });
     } catch (error) {
         console.error('Change password error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Обновление пользователя (только личные данные, контакты, роль, статус)
@@ -243,16 +325,40 @@ router.put('/users/:id', authMiddleware, adminPanelAccess, checkPermission('user
             // Можно обновлять только пароль через отдельный эндпоинт
             return res.status(400).json({ error: 'Изменение данных через этот эндпоинт запрещено. Используйте /profile для смены пароля' });
         }
+
+        // Нельзя менять свою роль или повышать до администратора без супер-прав
+        if (roleId !== undefined) {
+            if (parseInt(id) === currentUser.id) {
+                return res.status(403).json({ error: 'Нельзя изменять свою роль' });
+            }
+            if (Number(roleId) === 1 && currentUser.is_super_admin !== true) {
+                return res.status(403).json({ error: 'Назначать администраторов может только супер-администратор' });
+            }
+            const roleCheck = await query(`SELECT id FROM roles WHERE id = $1`, [roleId]);
+            if (roleCheck.rows.length === 0) {
+                return res.status(400).json({ error: 'Роль не найдена' });
+            }
+        }
         
+        if (status !== undefined && !['active', 'blocked', 'inactive', 'deleted'].includes(status)) {
+            return res.status(400).json({ error: 'Некорректный статус пользователя' });
+        }
+
         const updates = [];
         const values = [];
         let idx = 1;
         
-        if (surname !== undefined) { updates.push(`surname = $${idx++}`); values.push(surname); }
-        if (name !== undefined) { updates.push(`name = $${idx++}`); values.push(name); }
+        if (surname !== undefined) {
+            if (!String(surname).trim()) return res.status(400).json({ error: 'Фамилия не может быть пустой' });
+            updates.push(`surname = $${idx++}`); values.push(String(surname).trim());
+        }
+        if (name !== undefined) {
+            if (!String(name).trim()) return res.status(400).json({ error: 'Имя не может быть пустым' });
+            updates.push(`name = $${idx++}`); values.push(String(name).trim());
+        }
         if (patronymic !== undefined) { updates.push(`patronymic = $${idx++}`); values.push(patronymic); }
-        if (email !== undefined) { updates.push(`email = $${idx++}`); values.push(email); }
-        if (telNum !== undefined) { updates.push(`tel_num = $${idx++}`); values.push(telNum); }
+        if (email !== undefined) { updates.push(`email = $${idx++}`); values.push(validateEmail(email, { required: true })); }
+        if (telNum !== undefined) { updates.push(`tel_num = $${idx++}`); values.push(validatePhone(telNum, { required: true })); }
         if (roleId !== undefined) { updates.push(`role_id = $${idx++}`); values.push(roleId); }
         if (status !== undefined) { updates.push(`status = $${idx++}`); values.push(status); }
         
@@ -275,13 +381,17 @@ router.put('/users/:id', authMiddleware, adminPanelAccess, checkPermission('user
         
         res.json({ success: true, user: result.rows[0] });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
+        if (error.code === '23505') {
+            return res.status(400).json({ error: 'Email или телефон уже используется' });
+        }
         console.error('Update user error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
 // Сброс пароля
-router.post('/users/:id/reset-password', authMiddleware, adminMiddleware, async (req, res) => {
+router.post('/users/:id/reset-password', superAdminMiddleware, async (req, res) => {
     try {
         const { id } = req.params;
         const { newPassword } = req.body;
@@ -300,11 +410,12 @@ router.post('/users/:id/reset-password', authMiddleware, adminMiddleware, async 
         const passwordHash = await bcrypt.hash(newPassword, salt);
         
         await query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [passwordHash, id]);
+        await query(`UPDATE sessions SET is_active = false, is_current = false WHERE user_id = $1`, [id]);
         
-        res.json({ success: true, message: 'Пароль успешно изменён' });
+        res.json({ success: true, message: 'Пароль успешно изменён. Пользователю нужно войти снова.' });
     } catch (error) {
         console.error('Reset password error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -324,7 +435,7 @@ router.delete('/users/:id', authMiddleware, adminPanelAccess, checkPermission('u
         res.json({ success: true });
     } catch (error) {
         console.error('Delete user error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -334,33 +445,41 @@ router.delete('/users/:id', authMiddleware, adminPanelAccess, checkPermission('u
 // Получение всех ролей
 router.get('/roles', authMiddleware, async (req, res) => {
     try {
-        const result = await query(`SELECT id, name, permissions FROM roles ORDER BY id`);
+        const result = await query(
+            `SELECT r.id, r.name, r.permissions, COUNT(u.id)::int AS user_count
+             FROM roles r
+             LEFT JOIN users u ON u.role_id = r.id AND u.deleted_at IS NULL
+             GROUP BY r.id, r.name, r.permissions
+             ORDER BY r.id`
+        );
         console.log('Roles found:', result.rows.length); // Для отладки
         res.json({ roles: result.rows });
     } catch (error) {
         console.error('Get roles error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
 // Создание роли
-router.post('/roles', authMiddleware, async (req, res) => {
+router.post('/roles', superAdminMiddleware, async (req, res) => {
     try {
         const { name, permissions } = req.body;
         
         if (!name || name.trim() === '') {
             return res.status(400).json({ error: 'Укажите название роли' });
         }
+
+        const cleanPermissions = normalizePermissions(permissions);
         
         const result = await query(
             `INSERT INTO roles (name, permissions) VALUES ($1, $2) RETURNING *`,
-            [name.trim(), permissions || '{}']
+            [name.trim(), cleanPermissions]
         );
         
         res.status(201).json({ role: result.rows[0] });
     } catch (error) {
         console.error('Create role error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Получение роли по ID
@@ -380,14 +499,18 @@ router.get('/roles/:id', authMiddleware, async (req, res) => {
         res.json({ role: result.rows[0] });
     } catch (error) {
         console.error('Get role by id error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Обновление роли
-router.put('/roles/:id', authMiddleware, async (req, res) => {
+router.put('/roles/:id', superAdminMiddleware, async (req, res) => {
     try {
         const { id } = req.params;
         const { name, permissions } = req.body;
+
+        if (Number(id) === 1) {
+            return res.status(403).json({ error: 'Системную роль администратора нельзя изменять' });
+        }
         
         const updates = [];
         const values = [];
@@ -399,7 +522,7 @@ router.put('/roles/:id', authMiddleware, async (req, res) => {
         }
         if (permissions !== undefined) {
             updates.push(`permissions = $${idx++}`);
-            values.push(permissions);
+            values.push(normalizePermissions(permissions));
         }
         
         if (updates.length === 0) {
@@ -416,13 +539,17 @@ router.put('/roles/:id', authMiddleware, async (req, res) => {
         res.json({ role: result.rows[0] });
     } catch (error) {
         console.error('Update role error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Удаление роли
-router.delete('/roles/:id', authMiddleware, async (req, res) => {
+router.delete('/roles/:id', superAdminMiddleware, async (req, res) => {
     try {
         const { id } = req.params;
+
+        if (Number(id) === 1) {
+            return res.status(403).json({ error: 'Системную роль администратора нельзя удалить' });
+        }
         
         // Проверяем, есть ли пользователи с этой ролью
         const usersCount = await query(`SELECT COUNT(*) FROM users WHERE role_id = $1`, [id]);
@@ -434,7 +561,7 @@ router.delete('/roles/:id', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Delete role error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Получение прав роли
@@ -454,7 +581,7 @@ router.get('/roles/:id/permissions', authMiddleware, async (req, res) => {
         res.json({ permissions: result.rows[0].permissions || {} });
     } catch (error) {
         console.error('Get role permissions error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -474,7 +601,7 @@ router.get('/structure', authMiddleware, async (req, res) => {
             FROM users u
             LEFT JOIN posts p ON u.post_id = p.id
             LEFT JOIN roles r ON u.role_id = r.id
-            WHERE u.deleted_at IS NULL
+            WHERE u.deleted_at IS NULL${hideSuperAdminSql('u', req)}
         `);
         
         // Строим карту пользователей
@@ -525,7 +652,7 @@ router.get('/structure', authMiddleware, async (req, res) => {
         res.json(result);
     } catch (error) {
         console.error('Get structure error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Получение структуры подразделений
@@ -568,7 +695,7 @@ router.get('/departments/tree', authMiddleware, async (req, res) => {
         res.json({ structure: roots });
     } catch (error) {
         console.error('Get structure error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -586,7 +713,7 @@ router.put('/employees/:id/move', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Move employee error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -609,7 +736,7 @@ router.post('/departments', authMiddleware, async (req, res) => {
         res.status(201).json({ department: result.rows[0] });
     } catch (error) {
         console.error('Create department error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Получение плоского списка подразделений (для селекта)
@@ -634,7 +761,7 @@ router.get('/departments/list', authMiddleware, async (req, res) => {
         res.json({ departments: result.rows });
     } catch (error) {
         console.error('Get departments list error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Обновление подразделения
@@ -681,7 +808,7 @@ router.put('/departments/:id', authMiddleware, async (req, res) => {
         res.json({ department: result.rows[0] });
     } catch (error) {
         console.error('Update department error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Получение подразделения по ID
@@ -701,7 +828,7 @@ router.get('/departments/:id', authMiddleware, async (req, res) => {
         res.json({ department: result.rows[0] });
     } catch (error) {
         console.error('Get department error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Удаление подразделения
@@ -740,7 +867,7 @@ router.delete('/departments/:id', authMiddleware, async (req, res) => {
         res.json({ success: true, message: 'Подразделение удалено' });
     } catch (error) {
         console.error('Delete department error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 // Получение сотрудников отдела
@@ -751,14 +878,14 @@ router.get('/departments/:id/employees', authMiddleware, async (req, res) => {
         const result = await query(`
             SELECT u.id, u.surname, u.name, u.patronymic 
             FROM users u
-            WHERE u.department_id = $1 AND u.deleted_at IS NULL
+            WHERE u.department_id = $1 AND u.deleted_at IS NULL${hideSuperAdminSql('u', req)}
             ORDER BY u.surname, u.name
         `, [id]);
         
         res.json({ employees: result.rows });
     } catch (error) {
         console.error('Get department employees error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -801,7 +928,7 @@ router.get('/my-department', authMiddleware, async (req, res) => {
             FROM users u
             LEFT JOIN posts p ON u.post_id = p.id
             LEFT JOIN roles r ON u.role_id = r.id
-            WHERE u.deleted_at IS NULL AND u.department_id = ANY($1::int[])
+            WHERE u.deleted_at IS NULL AND u.department_id = ANY($1::int[])${hideSuperAdminSql('u', req)}
             ORDER BY u.surname, u.name
         `, [info.ids]);
 
@@ -823,7 +950,7 @@ router.get('/my-department', authMiddleware, async (req, res) => {
         res.json({ managed: true, department: deptRes.rows[0] || null, structure: root, employee_count: users.rows.length, department_ids: info.ids });
     } catch (error) {
         console.error('Get my department error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -836,44 +963,45 @@ router.get('/my-department/stats', authMiddleware, async (req, res) => {
         let fromDate, toDate;
         const now = new Date();
         if (req.query.from || req.query.to) {
-            const fromRaw = req.query.from ? new Date(req.query.from) : new Date(now.getTime() - 30 * 86400000);
-            const toRaw = req.query.to ? new Date(req.query.to) : now;
-            fromDate = isNaN(fromRaw.getTime()) ? new Date(now.getTime() - 30 * 86400000) : fromRaw;
-            toDate = isNaN(toRaw.getTime()) ? now : toRaw;
+            // Некорректный диапазон — явная ошибка, а не молчаливая перестановка дат.
+            const range = parseDateRange(req.query.from, req.query.to, { maxSpanDays: 3650 });
+            fromDate = new Date(`${range.from}T00:00:00Z`);
+            toDate = new Date(`${range.to}T00:00:00Z`);
         } else {
             const days = clampDays(req.query.days || 30);
-            toDate = now; fromDate = new Date(now.getTime() - days * 86400000);
+            toDate = new Date(now.toISOString().slice(0, 10) + 'T00:00:00Z');
+            fromDate = new Date(toDate.getTime() - days * 86400000);
         }
-        if (fromDate > toDate) { const t = fromDate; fromDate = toDate; toDate = t; }
-        const toInc = new Date(toDate); toInc.setHours(23,59,59,999);
+        const toInc = new Date(toDate); toInc.setUTCHours(23, 59, 59, 999);
         const fromIso = fromDate.toISOString(); const toIso = toInc.toISOString();
         const days = Math.max(1, Math.ceil((toInc - fromDate) / 86400000));
         const ids = info.ids;
         const safe = async (fn, fb) => { try { return await fn(); } catch (e) { console.warn('My-dept stats query failed:', e.message); return fb; } };
 
-        const employeesTotal = await safe(async () => (await query(`SELECT COUNT(*)::int AS c FROM users WHERE deleted_at IS NULL AND department_id = ANY($1::int[])`, [ids])).rows[0].c, 0);
-        const employeesActive = await safe(async () => (await query(`SELECT COUNT(*)::int AS c FROM users WHERE deleted_at IS NULL AND status='active' AND department_id = ANY($1::int[])`, [ids])).rows[0].c, 0);
+        const employeesTotal = await safe(async () => (await query(`SELECT COUNT(*)::int AS c FROM users u WHERE u.deleted_at IS NULL AND u.department_id = ANY($1::int[])${hideSuperAdminSql('u', req)}`, [ids])).rows[0].c, 0);
 
         const tasksTotal = await safe(async () => (await query(`SELECT COUNT(*)::int AS c FROM tasks WHERE deleted_at IS NULL AND department_id = ANY($1::int[])`, [ids])).rows[0].c, 0);
+        const tasksInProgress = await safe(async () => (await query(`SELECT COUNT(*)::int AS c FROM tasks WHERE deleted_at IS NULL AND department_id = ANY($1::int[]) AND status IN ('pending','in_progress')`, [ids])).rows[0].c, 0);
         const tasksPeriod = await safe(async () => (await query(`SELECT COUNT(*)::int AS c FROM tasks WHERE deleted_at IS NULL AND department_id = ANY($1::int[]) AND created_at >= $2 AND created_at <= $3`, [ids, fromIso, toIso])).rows[0].c, 0);
         const tasksOverdue = await safe(async () => (await query(`SELECT COUNT(*)::int AS c FROM tasks WHERE deleted_at IS NULL AND department_id = ANY($1::int[]) AND status NOT IN ('completed','cancelled') AND due_date < CURRENT_DATE`, [ids])).rows[0].c, 0);
         const tasksCompletedPeriod = await safe(async () => (await query(`SELECT COUNT(*)::int AS c FROM tasks WHERE deleted_at IS NULL AND department_id = ANY($1::int[]) AND status='completed' AND completed_at >= $2 AND completed_at <= $3`, [ids, fromIso, toIso])).rows[0].c, 0);
         const tasksByStatus = await safe(async () => (await query(`SELECT COALESCE(status,'unknown') status, COUNT(*)::int count FROM tasks WHERE deleted_at IS NULL AND department_id = ANY($1::int[]) AND created_at >= $2 AND created_at <= $3 GROUP BY 1 ORDER BY count DESC`, [ids, fromIso, toIso])).rows, []);
-        const tasksOverTime = await safe(async () => (await query(`SELECT to_char(date_trunc('day',created_at),'YYYY-MM-DD') day, COUNT(*)::int count FROM tasks WHERE deleted_at IS NULL AND department_id = ANY($1::int[]) AND created_at >= $2 AND created_at <= $3 GROUP BY 1 ORDER BY 1`, [ids, fromIso, toIso])).rows, []);
+        const tasksOverTime = await safe(async () => (await query(`SELECT to_char(date_trunc('day',created_at),'YYYY-MM-DD') AS day, COUNT(*)::int count FROM tasks WHERE deleted_at IS NULL AND department_id = ANY($1::int[]) AND created_at >= $2 AND created_at <= $3 GROUP BY 1 ORDER BY 1`, [ids, fromIso, toIso])).rows, []);
 
         const docsPeriod = await safe(async () => (await query(`SELECT COUNT(*)::int AS c FROM documents WHERE deleted_at IS NULL AND department_id = ANY($1::int[]) AND created_at >= $2 AND created_at <= $3`, [ids, fromIso, toIso])).rows[0].c, 0);
         const docsByStatus = await safe(async () => (await query(`SELECT COALESCE(status,'unknown') status, COUNT(*)::int count FROM documents WHERE deleted_at IS NULL AND department_id = ANY($1::int[]) AND created_at >= $2 AND created_at <= $3 GROUP BY 1 ORDER BY count DESC`, [ids, fromIso, toIso])).rows, []);
-        const docsOverTime = await safe(async () => (await query(`SELECT to_char(date_trunc('day',created_at),'YYYY-MM-DD') day, COUNT(*)::int count FROM documents WHERE deleted_at IS NULL AND department_id = ANY($1::int[]) AND created_at >= $2 AND created_at <= $3 GROUP BY 1 ORDER BY 1`, [ids, fromIso, toIso])).rows, []);
+        const docsOverTime = await safe(async () => (await query(`SELECT to_char(date_trunc('day',created_at),'YYYY-MM-DD') AS day, COUNT(*)::int count FROM documents WHERE deleted_at IS NULL AND department_id = ANY($1::int[]) AND created_at >= $2 AND created_at <= $3 GROUP BY 1 ORDER BY 1`, [ids, fromIso, toIso])).rows, []);
 
         res.json({
             managed: true,
             period: { from: fromIso, to: toIso, days },
-            kpis: { employees_total: employeesTotal, employees_active: employeesActive, tasks_total: tasksTotal, tasks_period: tasksPeriod, tasks_overdue: tasksOverdue, tasks_completed_period: tasksCompletedPeriod, documents_period: docsPeriod },
+            kpis: { employees_total: employeesTotal, tasks_total: tasksTotal, tasks_in_progress: tasksInProgress, tasks_period: tasksPeriod, tasks_overdue: tasksOverdue, tasks_completed_period: tasksCompletedPeriod, documents_period: docsPeriod },
             charts: { tasks_by_status: tasksByStatus, tasks_over_time: tasksOverTime, documents_by_status: docsByStatus, documents_over_time: docsOverTime }
         });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Get my department stats error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -890,7 +1018,7 @@ router.get('/posts', authMiddleware, async (req, res) => {
         res.json({ posts: result.rows });
     } catch (error) {
         console.error('Get posts error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -911,7 +1039,7 @@ router.post('/posts', authMiddleware, async (req, res) => {
         res.status(201).json({ post: result.rows[0] });
     } catch (error) {
         console.error('Create post error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -929,7 +1057,7 @@ router.delete('/posts/:id', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Delete post error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -948,7 +1076,7 @@ router.get('/posts/department/:departmentId', authMiddleware, async (req, res) =
         res.json({ posts: result.rows });
     } catch (error) {
         console.error('Get posts by department error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -967,7 +1095,7 @@ router.get('/settings', authMiddleware, adminPanelAccess, async (req, res) => {
         res.json({ settings });
     } catch (error) {
         console.error('Get settings error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -978,8 +1106,11 @@ router.put('/settings', authMiddleware, adminPanelAccess, async (req, res) => {
         req.audit = { action: 'UPDATE settings', entityType: 'settings', newData: updates };
         res.json({ success: true, message: 'Настройки сохранены', updated: Object.keys(updates) });
     } catch (error) {
+        if (error.name === 'SettingsValidationError') {
+            return res.status(400).json({ error: error.message });
+        }
         console.error('Save settings error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Ошибка сохранения настроек' });
     }
 });
 
@@ -991,7 +1122,7 @@ router.post('/settings/reset', authMiddleware, adminPanelAccess, async (req, res
         res.json({ success: true, message: 'Настройки сброшены' });
     } catch (error) {
         console.error('Reset settings error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1011,7 +1142,7 @@ router.get('/docflow/settings', authMiddleware, docflowAccess, async (req, res) 
         } });
     } catch (error) {
         console.error('Get docflow settings error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1044,8 +1175,11 @@ router.put('/docflow/settings', authMiddleware, docflowAccess, async (req, res) 
         req.audit = { action: 'UPDATE docflow settings', entityType: 'settings', newData: saved };
         res.json({ success: true, message: 'Настройки документооборота сохранены', settings: saved });
     } catch (error) {
+        if (error.name === 'SettingsValidationError') {
+            return res.status(400).json({ error: error.message });
+        }
         console.error('Save docflow settings error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Ошибка сохранения настроек документооборота' });
     }
 });
 
@@ -1056,7 +1190,7 @@ router.post('/docflow/auto-archive/run', authMiddleware, docflowAccess, async (r
         res.json({ success: true, ...result });
     } catch (error) {
         console.error('Manual auto archive error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1083,7 +1217,7 @@ router.get('/logs', authMiddleware, adminPanelAccess, checkPermission('users', '
         res.json({ logs: result.rows });
     } catch (error) {
         console.error('Get logs error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1118,7 +1252,7 @@ router.get('/stats', authMiddleware, adminPanelAccess, checkPermission('stats', 
         res.json(stats);
     } catch (error) {
         console.error('Get stats error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1133,18 +1267,16 @@ router.get('/reports', authMiddleware, adminPanelAccess, checkPermission('stats'
         let fromDate; let toDate;
         const now = new Date();
         if (req.query.from || req.query.to) {
-            const fromRaw = req.query.from ? new Date(req.query.from) : new Date(now.getTime() - 30 * 86400000);
-            const toRaw = req.query.to ? new Date(req.query.to) : now;
-            fromDate = isNaN(fromRaw.getTime()) ? new Date(now.getTime() - 30 * 86400000) : fromRaw;
-            toDate = isNaN(toRaw.getTime()) ? now : toRaw;
+            const range = parseDateRange(req.query.from, req.query.to, { maxSpanDays: 3650 });
+            fromDate = new Date(`${range.from}T00:00:00Z`);
+            toDate = new Date(`${range.to}T00:00:00Z`);
         } else {
             const days = clampDays(req.query.days || 30);
-            toDate = now;
-            fromDate = new Date(now.getTime() - days * 86400000);
+            toDate = new Date(now.toISOString().slice(0, 10) + 'T00:00:00Z');
+            fromDate = new Date(toDate.getTime() - days * 86400000);
         }
-        if (fromDate > toDate) { const tmp = fromDate; fromDate = toDate; toDate = tmp; }
         const toDateInclusive = new Date(toDate);
-        toDateInclusive.setHours(23,59,59,999);
+        toDateInclusive.setUTCHours(23, 59, 59, 999);
         const fromIso = fromDate.toISOString();
         const toIso = toDateInclusive.toISOString();
         const days = Math.max(1, Math.ceil((toDateInclusive - fromDate) / 86400000));
@@ -1239,8 +1371,9 @@ router.get('/reports', authMiddleware, adminPanelAccess, checkPermission('stats'
             }
         });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Get reports error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1248,9 +1381,9 @@ router.get('/reports', authMiddleware, adminPanelAccess, checkPermission('stats'
 
 const fs = require('fs');
 const path = require('path');
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
 const util = require('util');
-const execPromise = util.promisify(exec);
+const execFilePromise = util.promisify(execFile);
 
 // Создание резервной копии
 router.post('/backup/create', authMiddleware, adminMiddleware, async (req, res) => {
@@ -1268,25 +1401,20 @@ router.post('/backup/create', authMiddleware, adminMiddleware, async (req, res) 
         const dbUser = process.env.DB_USER || 'messenger_user';
         const dbHost = process.env.DB_HOST || 'localhost';
         const dbPort = process.env.DB_PORT || 5432;
-        
+
         const backupFilename = `backup_${timestamp}.sql`;
         const backupPath = path.join(backupDir, backupFilename);
-        
-        // Оптимальные параметры pg_dump для надёжного восстановления
-        // --clean - добавляет DROP TABLE перед CREATE TABLE
-        // --if-exists - не падает, если таблицы нет
-        // --no-owner - убирает владельцев
-        // --no-privileges - убирает права доступа
-        const dumpCmd = `pg_dump -h ${dbHost} -p ${dbPort} -U ${dbUser} -d ${dbName} \
-            --clean --if-exists \
-            --no-owner --no-privileges \
-            --exclude-table-data='*backups*' \
-            -f "${backupPath}"`;
-        
-        process.env.PGPASSWORD = process.env.DB_PASSWORD;
-        
+
+        const dumpArgs = [
+            '-h', dbHost, '-p', String(dbPort), '-U', dbUser, '-d', dbName,
+            '--clean', '--if-exists', '--no-owner', '--no-privileges',
+            '--exclude-table-data=*backups*', '-f', backupPath
+        ];
+
         console.log('📦 Creating backup...');
-        const { stdout, stderr } = await execPromise(dumpCmd);
+        const { stdout, stderr } = await execFilePromise('pg_dump', dumpArgs, {
+            env: { ...process.env, PGPASSWORD: process.env.DB_PASSWORD || '' }
+        });
         
         if (stderr && !stderr.includes('set_config')) {
             console.error('Backup stderr:', stderr);
@@ -1313,15 +1441,15 @@ router.post('/backup/create', authMiddleware, adminMiddleware, async (req, res) 
         
     } catch (error) {
         console.error('Backup error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
 // Получение списка бэкапов
-router.get('/backup/list', authMiddleware, async (req, res) => {
+router.get('/backup/list', superAdminMiddleware, async (req, res) => {
     try {
         const result = await query(
-            `SELECT b.*, u.surname, u.name 
+            `SELECT b.id, b.filename, b.size_bytes, b.created_at, b.status, b.created_by, u.surname, u.name
              FROM backups b
              LEFT JOIN users u ON b.created_by = u.id
              ORDER BY b.created_at DESC`
@@ -1335,12 +1463,12 @@ router.get('/backup/list', authMiddleware, async (req, res) => {
         res.json({ backups });
     } catch (error) {
         console.error('Get backups error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
 // Скачивание бэкапа
-router.get('/backup/download/:id', authMiddleware, async (req, res) => {
+router.get('/backup/download/:id', superAdminMiddleware, async (req, res) => {
     try {
         const { id } = req.params;
         
@@ -1354,16 +1482,36 @@ router.get('/backup/download/:id', authMiddleware, async (req, res) => {
         if (!fs.existsSync(backup.filepath)) {
             return res.status(404).json({ error: 'Файл бэкапа не найден' });
         }
-        
+
+        try {
+            await writeAuditLog({
+                audit: {
+                    userId: req.userId,
+                    action: 'DOWNLOAD backup',
+                    entityType: 'backups',
+                    entityId: backup.id,
+                    newData: { filename: backup.filename }
+                },
+                userId: req.userId,
+                method: 'GET',
+                originalUrl: req.originalUrl,
+                body: {},
+                ip: req.ip,
+                headers: req.headers
+            });
+        } catch (auditError) {
+            console.error('Backup download audit error:', auditError.message);
+        }
+
         res.download(backup.filepath, backup.filename);
     } catch (error) {
         console.error('Download backup error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
 // Удаление бэкапа
-router.delete('/backup/:id', authMiddleware, async (req, res) => {
+router.delete('/backup/:id', superAdminMiddleware, async (req, res) => {
     try {
         const { id } = req.params;
         
@@ -1385,7 +1533,7 @@ router.delete('/backup/:id', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Delete backup error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1410,14 +1558,16 @@ router.post('/backup/restore/:id', authMiddleware, adminMiddleware, async (req, 
         const dbUser = process.env.DB_USER || 'messenger_user';
         const dbHost = process.env.DB_HOST || 'localhost';
         const dbPort = process.env.DB_PORT || 5432;
-        
-        process.env.PGPASSWORD = process.env.DB_PASSWORD;
-        
+
         // 2. Восстанавливаем через psql с флагом --clean
         console.log('🔄 Restoring backup...');
-        const restoreCmd = `psql -h ${dbHost} -p ${dbPort} -U ${dbUser} -d ${dbName} -f "${backup.filepath}" 2>&1`;
-        
-        const { stdout, stderr } = await execPromise(restoreCmd);
+        const restoreArgs = [
+            '-h', dbHost, '-p', String(dbPort), '-U', dbUser, '-d', dbName,
+            '-f', backup.filepath
+        ];
+        const { stdout, stderr } = await execFilePromise('psql', restoreArgs, {
+            env: { ...process.env, PGPASSWORD: process.env.DB_PASSWORD || '' }
+        });
         
         if (stderr && !stderr.includes('WARNING') && !stderr.includes('ERROR')) {
             console.error('Restore stderr:', stderr);
@@ -1441,7 +1591,7 @@ router.post('/backup/restore/:id', authMiddleware, adminMiddleware, async (req, 
         
     } catch (error) {
         console.error('Restore backup error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1517,7 +1667,7 @@ router.get('/notifications', authMiddleware, adminPanelAccess, async (req, res) 
         });
     } catch (error) {
         console.error('Get admin notifications error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1539,8 +1689,29 @@ router.post('/notifications/send', authMiddleware, adminPanelAccess, async (req,
         
         const senderId = req.userId;
         
-        if (!title || !content) {
-            return res.status(400).json({ error: 'Заголовок и текст обязательны' });
+        const allowedCategories = ['admin', 'system', 'task', 'document', 'chat'];
+        if (!allowedCategories.includes(category)) {
+            return res.status(400).json({ error: 'Некорректная категория уведомления' });
+        }
+        const allowedPriorities = ['low', 'normal', 'high', 'critical'];
+        if (!allowedPriorities.includes(priority)) {
+            return res.status(400).json({ error: 'Некорректный приоритет уведомления' });
+        }
+        if (typeof title !== 'string' || !title.trim() || title.trim().length > 255) {
+            return res.status(400).json({ error: 'Заголовок обязателен и не должен превышать 255 символов' });
+        }
+        if (typeof content !== 'string' || !content.trim() || content.trim().length > 5000) {
+            return res.status(400).json({ error: 'Текст обязателен и не должен превышать 5000 символов' });
+        }
+        const expiresAtNormalized = parseIsoDateTime(expiresAt, 'окончания уведомления', { mustBeFuture: true });
+        const linkTypeNormalized = linkType ? String(linkType).trim().slice(0, 50) : null;
+        let linkIdNormalized = null;
+        if (linkId !== undefined && linkId !== null && linkId !== '') {
+            const parsedLinkId = Number(linkId);
+            if (!Number.isInteger(parsedLinkId) || parsedLinkId < 1) {
+                return res.status(400).json({ error: 'Некорректная ссылка уведомления' });
+            }
+            linkIdNormalized = parsedLinkId;
         }
         
         // Определяем получателей
@@ -1552,13 +1723,24 @@ router.post('/notifications/send', authMiddleware, adminPanelAccess, async (req,
             );
             recipients = allUsers.rows.map(r => r.id);
         } else if (departmentId) {
+            const parsedDepartmentId = Number(departmentId);
+            if (!Number.isInteger(parsedDepartmentId) || parsedDepartmentId < 1) {
+                return res.status(400).json({ error: 'Некорректный отдел' });
+            }
             const deptUsers = await query(
                 `SELECT id FROM users WHERE department_id = $1 AND deleted_at IS NULL AND status = 'active'`,
-                [departmentId]
+                [parsedDepartmentId]
             );
             recipients = deptUsers.rows.map(r => r.id);
         } else if (userIds && Array.isArray(userIds) && userIds.length > 0) {
-            recipients = userIds;
+            if (userIds.length > 1000) {
+                return res.status(400).json({ error: 'Слишком много получателей' });
+            }
+            const unique = [...new Set(userIds.map(Number))];
+            if (unique.some(id => !Number.isInteger(id) || id < 1)) {
+                return res.status(400).json({ error: 'Некорректный список получателей' });
+            }
+            recipients = unique;
         } else {
             return res.status(400).json({ error: 'Не указаны получатели' });
         }
@@ -1581,10 +1763,10 @@ router.post('/notifications/send', authMiddleware, adminPanelAccess, async (req,
                     priority,
                     title.trim(), 
                     content.trim(), 
-                    linkType || null, 
-                    linkId || null, 
+                    linkTypeNormalized, 
+                    linkIdNormalized, 
                     senderId,
-                    expiresAt || null,
+                    expiresAtNormalized,
                     isGlobal || false
                 ]
             );
@@ -1605,8 +1787,9 @@ router.post('/notifications/send', authMiddleware, adminPanelAccess, async (req,
         });
         
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Send notification error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -1620,7 +1803,7 @@ router.delete('/notifications/:id', authMiddleware, adminPanelAccess, async (req
         res.json({ success: true });
     } catch (error) {
         console.error('Delete notification error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 

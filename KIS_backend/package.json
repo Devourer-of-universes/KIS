@@ -6,7 +6,14 @@
   "scripts": {
     "start": "node src/app.js",
     "dev": "nodemon src/app.js",
-    "test-db": "node -e \"require('./src/config/database').query('SELECT NOW()').then(r=>console.log('✅ DB OK:', r.rows[0])).catch(e=>console.error('❌ DB Error:', e))\""
+    "test-db": "node -e \"require('./src/config/database').query('SELECT NOW()').then(r=>console.log('✅ DB OK:', r.rows[0])).catch(e=>console.error('❌ DB Error:', e))\"",
+    "test:unit": "node tests/security-unit.js",
+    "test:security": "node tests/security-smoke.js",
+    "test:adversarial": "node tests/security-adversarial.js",
+    "test": "npm run check:syntax && npm run test:unit",
+    "migrate": "node migrations/apply.js",
+    "migrate:verify": "node migrations/verify.js",
+    "check:syntax": "node -e \"const fs=require('fs'),cp=require('child_process');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(d+'/'+e.name):e.name.endsWith('.js')?[d+'/'+e.name]:[]);const files=[...walk('src'),...walk('public/scripts'),...walk('tests'),...walk('migrations')];let bad=0;for(const f of files){try{cp.execFileSync(process.execPath,['--check',f],{stdio:'ignore'})}catch(e){console.error('FAIL',f);bad++}}console.log('Checked '+files.length+' files, failures: '+bad);process.exit(bad?1:0)\""
   },
   "keywords": [],
   "author": "",

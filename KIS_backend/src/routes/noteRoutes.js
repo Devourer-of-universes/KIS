@@ -24,7 +24,7 @@ router.get('/notes/personal', authMiddleware, async (req, res) => {
         res.json({ notes: result.rows });
     } catch (error) {
         console.error('Get personal notes error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -59,7 +59,7 @@ router.get('/notes/group', authMiddleware, async (req, res) => {
         res.json({ notes: result.rows });
     } catch (error) {
         console.error('Get group notes error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -99,7 +99,7 @@ router.post('/notes', authMiddleware, async (req, res) => {
         res.status(201).json({ note: result.rows[0] });
     } catch (error) {
         console.error('Create note error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -137,7 +137,7 @@ router.put('/notes/:id', authMiddleware, async (req, res) => {
         res.json({ note: result.rows[0] });
     } catch (error) {
         console.error('Update note error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -165,7 +165,7 @@ router.delete('/notes/:id', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Delete note error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 

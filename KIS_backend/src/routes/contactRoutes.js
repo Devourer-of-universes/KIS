@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { authMiddleware } = require('../middleware/auth');
 const { query } = require('../config/database');
+const { hideSuperAdminSql, isSuperAdminRequester, isSuperAdminId } = require('../utils/userVisibility');
 
 // =====================================================
 // ПОЛУЧЕНИЕ СПИСКА КОНТАКТОВ
@@ -14,13 +15,13 @@ router.get('/contacts', authMiddleware, async (req, res) => {
                     (EXTRACT(EPOCH FROM (NOW() - u.last_seen_at)) / 60) < 5 as is_online
              FROM contacts c
              JOIN users u ON c.contact_id = u.id
-             WHERE c.user_id = $1 AND c.status = 'accepted'
+             WHERE c.user_id = $1 AND c.status = 'accepted'${hideSuperAdminSql('u', req)}
              UNION
              SELECT u.id, u.surname, u.name, u.patronymic, u.avatar_uri, u.status as user_status,
                     (EXTRACT(EPOCH FROM (NOW() - u.last_seen_at)) / 60) < 5 as is_online
              FROM contacts c
              JOIN users u ON c.user_id = u.id
-             WHERE c.contact_id = $1 AND c.status = 'accepted'`,
+             WHERE c.contact_id = $1 AND c.status = 'accepted'${hideSuperAdminSql('u', req)}`,
             [req.userId]
         );
 
@@ -29,7 +30,7 @@ router.get('/contacts', authMiddleware, async (req, res) => {
             `SELECT u.id, u.surname, u.name, u.patronymic, u.avatar_uri, c.created_at
              FROM contacts c
              JOIN users u ON c.user_id = u.id
-             WHERE c.contact_id = $1 AND c.status = 'pending'`,
+             WHERE c.contact_id = $1 AND c.status = 'pending'${hideSuperAdminSql('u', req)}`,
             [req.userId]
         );
 
@@ -38,7 +39,7 @@ router.get('/contacts', authMiddleware, async (req, res) => {
             `SELECT u.id, u.surname, u.name, u.patronymic, u.avatar_uri, c.created_at
              FROM contacts c
              JOIN users u ON c.contact_id = u.id
-             WHERE c.user_id = $1 AND c.status = 'pending'`,
+             WHERE c.user_id = $1 AND c.status = 'pending'${hideSuperAdminSql('u', req)}`,
             [req.userId]
         );
 
@@ -49,7 +50,7 @@ router.get('/contacts', authMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Get contacts error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -63,6 +64,11 @@ router.post('/contacts/request/:id', authMiddleware, async (req, res) => {
 
         if (targetId === myId) {
             return res.status(400).json({ error: 'Нельзя добавить себя' });
+        }
+
+        // Системный администратор невидим и недоступен для заявок в контакты.
+        if (!isSuperAdminRequester(req) && await isSuperAdminId(targetId)) {
+            return res.status(404).json({ error: 'Пользователь не найден' });
         }
 
         // Проверяем, нет ли уже записи
@@ -94,17 +100,22 @@ router.post('/contacts/request/:id', authMiddleware, async (req, res) => {
             [myId, targetId]
         );
 
-        // Отправляем уведомление
+        // Отправляем уведомление: ФИО берём из БД, чтобы не попало "undefined".
         await query(
-            `INSERT INTO notifications (user_id, category, title, content, link_type, link_id)
-             VALUES ($1, 'system', 'Заявка в контакты', $2, 'contact_request', $3)`,
-            [targetId, `Пользователь ${req.user.surname} ${req.user.name} хочет добавить вас в контакты`, myId]
+            `INSERT INTO notifications
+                (user_id, sender_id, category, title, content, link_type, link_id)
+             SELECT $1, u.id, 'system', 'Заявка в контакты',
+                    'Пользователь ' || COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', u.surname, u.name)), ''), 'без имени') ||
+                    ' хочет добавить вас в контакты',
+                    'contact_request', $2
+             FROM users u WHERE u.id = $2`,
+            [targetId, myId]
         );
 
         res.json({ success: true });
     } catch (error) {
         console.error('Send contact request error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -150,16 +161,21 @@ router.post('/contacts/respond/:id', authMiddleware, async (req, res) => {
 
             // Уведомление отправителю
             await query(
-                `INSERT INTO notifications (user_id, category, title, content)
-                 VALUES ($1, 'system', 'Заявка принята', $2)`,
-                [senderId, `Пользователь ${req.user.surname} ${req.user.name} принял вашу заявку`]
+                `INSERT INTO notifications (user_id, sender_id, category, title, content,
+                                            link_type, link_id)
+                 SELECT $1, u.id, 'system', 'Заявка принята',
+                        'Пользователь ' || COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', u.surname, u.name)), ''), 'без имени') ||
+                        ' принял вашу заявку',
+                        'contact_request', $1
+                 FROM users u WHERE u.id = $1`,
+                [senderId]
             );
         }
 
         res.json({ success: true });
     } catch (error) {
         console.error('Respond contact request error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -181,7 +197,7 @@ router.delete('/contacts/:id', authMiddleware, async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error('Delete contact error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 

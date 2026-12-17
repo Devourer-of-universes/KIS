@@ -36,6 +36,29 @@
 .files-table tr:hover { background: var(--c_acchalf); cursor: pointer; }
 .files-table td { padding: 12px 16px; border-bottom: 1px solid var(--c_border); vertical-align: middle; }
 
+/* Кнопки действий в таблице файлов */
+.files-table .btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--c_border);
+    border-radius: 8px;
+    background: var(--c_bg);
+    color: var(--c_bg_txt);
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+.files-table .btn-icon + .btn-icon { margin-left: 6px; }
+.files-table .btn-icon .ui-icon { width: 16px; height: 16px; margin: 0; }
+.files-table .btn-icon.download-icon { border-color: var(--c_acc); background: var(--c_acchalf); }
+.files-table .btn-icon.delete-icon { color: var(--c_error); }
+.files-table .btn-icon:hover { background: var(--c_acc); border-color: var(--c_acc); }
+.files-table .btn-icon:hover .ui-icon { filter: brightness(0) invert(1); }
+.files-table .btn-icon:focus-visible { outline: 2px solid var(--c_acc); outline-offset: 2px; }
+
 .file-icon-wrapper {
     width: 40px;
     height: 40px;

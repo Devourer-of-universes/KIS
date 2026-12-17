@@ -1,10 +1,10 @@
 const cron = require('node-cron');
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
 const util = require('util');
 const path = require('path');
 const fs = require('fs');
 const { query } = require('../config/database');
-const execPromise = util.promisify(exec);
+const execFilePromise = util.promisify(execFile);
 
 const formatFileSize = (bytes) => {
     if (bytes === 0) return '0 B';
@@ -33,14 +33,14 @@ async function createAutoBackup() {
         const backupFilename = `auto_backup_${timestamp}.sql`;
         const backupPath = path.join(backupDir, backupFilename);
         
-        const dumpCmd = `pg_dump -h ${dbHost} -p ${dbPort} -U ${dbUser} -d ${dbName} \
-            --clean --if-exists \
-            --no-owner --no-privileges \
-            -f "${backupPath}"`;
-        
-        process.env.PGPASSWORD = process.env.DB_PASSWORD;
-        
-        const { stdout, stderr } = await execPromise(dumpCmd);
+        const dumpArgs = [
+            '-h', dbHost, '-p', String(dbPort), '-U', dbUser, '-d', dbName,
+            '--clean', '--if-exists', '--no-owner', '--no-privileges', '-f', backupPath
+        ];
+
+        const { stdout, stderr } = await execFilePromise('pg_dump', dumpArgs, {
+            env: { ...process.env, PGPASSWORD: process.env.DB_PASSWORD || '' }
+        });
         
         const stats = fs.statSync(backupPath);
         const fileSize = stats.size;

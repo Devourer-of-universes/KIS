@@ -3,12 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Мой профиль - КИС</title>
+    <title>Профиль и настройки - КИС</title>
     <link rel="icon" href="../materials/icons8-идентифицированный-пользователь-мужчина-96.png">
     <link rel="stylesheet" type="text/css" href="../styles/main.css">
     <link rel="stylesheet" type="text/css" href="../styles/profile.css">
-    <link rel="stylesheet" type="text/css" href="../styles/base.css">
-
+    <link rel="stylesheet" type="text/css" href="../styles/status-badges.css">
 </head>
 <body>
     <div class="left-menu">
@@ -33,12 +32,12 @@
             <a href="../html/tasks.html" class="menu-item" data-page="tasks">
                 <img src="../materials/icons8-задачи-96.png" alt="tasks">
                 <span>Задачи</span>
-                <span class="menu-badge" id="chatUnreadBadge" style="display: none;">0</span>
+                <span class="menu-badge" id="tasksUnreadBadge" style="display: none;">0</span>
             </a>
             <a href="../html/documents.html" class="menu-item" data-page="documents">
                 <img src="../materials/icons8-документ-100.png" alt="documents">
                 <span>Документы</span>
-                <span class="menu-badge" id="chatUnreadBadge" style="display: none;">0</span>
+                <span class="menu-badge" id="docsUnreadBadge" style="display: none;">0</span>
             </a>
             <a href="../html/docflow.html" class="menu-item" data-page="docflow" id="menuDocflow" style="display:none;"><img src="../materials/icons8-документы-96.png" alt="docflow"><span>Делопроизводство</span></a>
             <a href="../html/chat.html" class="menu-item" data-page="chat">
@@ -59,7 +58,7 @@
                     <img src="../materials/icons8-солнце-96.png" alt="theme" class="theme-icon-img" id="themeIconImg">
                 </button>
             </div>
-            
+
             <div class="user-menu" id="userMenu">
                 <div class="user-avatar" id="userAvatarBtn">
                     <img src="../materials/avatar_for_profile.png" alt="avatar">
@@ -79,7 +78,7 @@
                         </div>
                     </a>
                     <div class="dropdown-divider"></div>
-                    <a href="../html/settings.html" class="dropdown-item">
+                    <a href="../html/profile.html#settings" class="dropdown-item">
                         <img src="../materials/icons8-настройки-96.png" alt="settings">
                         <span>Настройки</span>
                     </a>
@@ -93,14 +92,12 @@
         </div>
     </div>
 
-    <!-- Основной контент -->
     <div class="profile-container">
         <div class="profile-page">
-            <!-- Шапка профиля -->
-            <div class="profile-header">
+            <header class="profile-hero">
                 <div class="profile-avatar-section">
                     <div class="profile-avatar-large">
-                        <img src="../materials/avatar_for_profile.png" alt="avatar" id="profileAvatar">
+                        <img src="../materials/avatar_for_profile.png" alt="Аватар" id="profileAvatar">
                         <div class="profile-avatar-status" id="profileStatus"></div>
                     </div>
                     <div class="profile-name-section">
@@ -111,6 +108,16 @@
                         </div>
                         <p class="profile-position" id="profilePosition">Должность не указана</p>
                         <p class="profile-department" id="profileDepartment">Отдел не указан</p>
+                        <div class="profile-meta">
+                            <span>
+                                <img src="../materials/icons8-@-90.png" alt="">
+                                <span id="profileUsername">@—</span>
+                            </span>
+                            <span>
+                                <img src="../materials/icons8-календарь-96.png" alt="">
+                                <span id="profileRegisteredMeta">В системе с —</span>
+                            </span>
+                        </div>
                     </div>
                 </div>
                 <div class="profile-actions">
@@ -118,159 +125,445 @@
                     <button class="buttonbase btn-outline" id="profileSaveBtn" style="display: none;"><img src="../materials/icons8-сохранить-96.png" class="ui-icon ui-icon-inline" alt=""> Сохранить</button>
                     <button class="buttonbase btn-outline" id="profileCancelBtn" style="display: none;"><img src="../materials/icons8-cancel-96.png" class="ui-icon ui-icon-inline" alt=""> Отмена</button>
                 </div>
-            </div>
+            </header>
 
-            <!-- Тело профиля -->
-            <div class="profile-body">
-                <!-- Левая колонка -->
-                <div class="profile-left">
-                    <!-- Контактная информация -->
-                    <div class="profile-card">
-                        <div class="profile-card-header">
-                            <h3><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Контактная информация</h3>
+            <nav class="profile-tabs" role="tablist" aria-label="Разделы профиля">
+                <button class="profile-tab active" type="button" role="tab" id="tab-profile" data-tab="profile" aria-selected="true" aria-controls="panel-profile">
+                    <img src="../materials/icons8-идентифицированный-пользователь-мужчина-96.png" alt="">
+                    <span>Профиль</span>
+                </button>
+                <button class="profile-tab" type="button" role="tab" id="tab-notifications" data-tab="notifications" aria-selected="false" aria-controls="panel-notifications" tabindex="-1">
+                    <img src="../materials/icons8-уведомление-100.png" alt="">
+                    <span>Уведомления</span>
+                </button>
+                <button class="profile-tab" type="button" role="tab" id="tab-appearance" data-tab="appearance" aria-selected="false" aria-controls="panel-appearance" tabindex="-1">
+                    <img src="../materials/icons8-настройки-окна-браузера-96.png" alt="">
+                    <span>Оформление</span>
+                </button>
+                <button class="profile-tab" type="button" role="tab" id="tab-security" data-tab="security" aria-selected="false" aria-controls="panel-security" tabindex="-1">
+                    <img src="../materials/icons8-замок-96.png" alt="">
+                    <span>Безопасность</span>
+                </button>
+            </nav>
+
+            <div class="profile-panels">
+                <section class="profile-panel active" id="panel-profile" role="tabpanel" aria-labelledby="tab-profile">
+                    <div class="profile-grid">
+                        <div class="profile-col">
+                            <section class="profile-card">
+                                <div class="profile-card-header">
+                                    <div class="profile-card-title">
+                                        <span class="profile-card-icon"><img src="../materials/icons8-@-90.png" alt=""></span>
+                                        <div>
+                                            <h2>Контактная информация</h2>
+                                            <p class="profile-card-sub">Личные контакты для связи</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="profile-card-body">
+                                    <div class="profile-fields">
+                                        <div class="profile-field">
+                                            <label for="profileEmailInput">Email</label>
+                                            <div class="profile-field-value" id="profileEmail">—</div>
+                                            <input type="email" id="profileEmailInput" class="profile-input" style="display: none;" value="" autocomplete="email">
+                                        </div>
+                                        <div class="profile-field">
+                                            <label for="profilePhoneInput">Телефон</label>
+                                            <div class="profile-field-value" id="profilePhone">—</div>
+                                            <input type="tel" id="profilePhoneInput" class="profile-input" style="display: none;" value="" autocomplete="tel">
+                                        </div>
+                                        <div class="profile-field">
+                                            <label for="profileBirthdayInput">Дата рождения</label>
+                                            <div class="profile-field-value" id="profileBirthday">—</div>
+                                            <input type="date" id="profileBirthdayInput" class="profile-input" style="display: none;" value="">
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section class="profile-card">
+                                <div class="profile-card-header">
+                                    <div class="profile-card-title">
+                                        <span class="profile-card-icon"><img src="../materials/icons8-работа-96.png" alt=""></span>
+                                        <div>
+                                            <h2>Рабочая информация</h2>
+                                            <p class="profile-card-sub">Данные из структуры организации</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="profile-card-body">
+                                    <div class="profile-fields">
+                                        <div class="profile-field">
+                                            <span class="profile-field-label">Должность</span>
+                                            <div class="profile-field-value" id="profileWorkPosition">—</div>
+                                        </div>
+                                        <div class="profile-field">
+                                            <span class="profile-field-label">Отдел</span>
+                                            <div class="profile-field-value" id="profileWorkDepartment">—</div>
+                                        </div>
+                                        <div class="profile-field">
+                                            <span class="profile-field-label">Руководитель</span>
+                                            <div class="profile-field-value" id="profileManager">—</div>
+                                        </div>
+                                        <div class="profile-field">
+                                            <span class="profile-field-label">Дата начала работы</span>
+                                            <div class="profile-field-value" id="profileStartDate">—</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section class="profile-card">
+                                <div class="profile-card-header">
+                                    <div class="profile-card-title">
+                                        <span class="profile-card-icon"><img src="../materials/icons8-идентифицированный-пользователь-мужчина-96.png" alt=""></span>
+                                        <div>
+                                            <h2>Фотография профиля</h2>
+                                            <p class="profile-card-sub">Видна коллегам в чатах и задачах</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="profile-card-body avatar-card-body">
+                                    <img src="../materials/avatar_for_profile.png" alt="Текущий аватар" class="avatar-preview" id="profileAvatarCard">
+                                    <div class="avatar-actions">
+                                        <input type="file" id="avatarInput" accept="image/*" hidden>
+                                        <button class="buttonbase btn-small" id="uploadAvatarBtn"><img src="../materials/icons8-загрузить-96.png" class="ui-icon ui-icon-inline" alt=""> Загрузить</button>
+                                        <button class="buttonbase btn-outline btn-small" id="removeAvatarBtn"><img src="../materials/icons8-удалить-96.png" class="ui-icon ui-icon-inline" alt=""> Удалить</button>
+                                    </div>
+                                    <p class="avatar-hint">Изображение в формате JPG или PNG, не больше 2 МБ.</p>
+                                </div>
+                            </section>
                         </div>
-                        <div class="profile-card-body">
-                            <div class="profile-field">
-                                <label>Email</label>
-                                <div class="profile-field-value" id="profileEmail">—</div>
-                                <input type="email" id="profileEmailInput" class="profile-input" style="display: none;" value="">
-                            </div>
-                            <div class="profile-field">
-                                <label>Телефон</label>
-                                <div class="profile-field-value" id="profilePhone">—</div>
-                                <input type="tel" id="profilePhoneInput" class="profile-input" style="display: none;" value="">
-                            </div>
-                            <div class="profile-field">
-                                <label>Дата рождения</label>
-                                <div class="profile-field-value" id="profileBirthday">—</div>
-                                <input type="date" id="profileBirthdayInput" class="profile-input" style="display: none;" value="">
-                            </div>
-                            <div class="profile-field">
-                                <label>Дата регистрации</label>
-                                <div class="profile-field-value" id="profileRegistered">—</div>
-                            </div>
+
+                        <div class="profile-col">
+                            <section class="profile-card">
+                                <div class="profile-card-header">
+                                    <div class="profile-card-title">
+                                        <span class="profile-card-icon"><img src="../materials/icons8-статистика-96.png" alt=""></span>
+                                        <div>
+                                            <h2>Статистика</h2>
+                                            <p class="profile-card-sub">Ваша активность в системе</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="profile-card-body">
+                                    <div class="stats-grid" id="profileStats">
+                                        <div class="stat-item">
+                                            <span class="stat-icon"><img src="../materials/icons8-задачи-96.png" alt=""></span>
+                                            <span class="stat-text">
+                                                <span class="stat-value" id="profileStatsTasks">—</span>
+                                                <span class="stat-label">Задач в работе</span>
+                                            </span>
+                                        </div>
+                                        <div class="stat-item">
+                                            <span class="stat-icon"><img src="../materials/icons8-документ-96.png" alt=""></span>
+                                            <span class="stat-text">
+                                                <span class="stat-value" id="profileStatsDocs">—</span>
+                                                <span class="stat-label">Документов</span>
+                                            </span>
+                                        </div>
+                                        <div class="stat-item">
+                                            <span class="stat-icon"><img src="../materials/icons8-процесс-96.png" alt=""></span>
+                                            <span class="stat-text">
+                                                <span class="stat-value" id="profileStatsProcesses">—</span>
+                                                <span class="stat-label">Активных процессов</span>
+                                            </span>
+                                        </div>
+                                        <div class="stat-item">
+                                            <span class="stat-icon"><img src="../materials/icons8-уведомление-100.png" alt=""></span>
+                                            <span class="stat-text">
+                                                <span class="stat-value" id="profileStatsUnread">—</span>
+                                                <span class="stat-label">Непрочитанных</span>
+                                            </span>
+                                        </div>
+                                        <div class="stat-item">
+                                            <span class="stat-icon"><img src="../materials/icons8-чат-96.png" alt=""></span>
+                                            <span class="stat-text">
+                                                <span class="stat-value" id="profileStatsChats">—</span>
+                                                <span class="stat-label">Чатов</span>
+                                            </span>
+                                        </div>
+                                        <div class="stat-item">
+                                            <span class="stat-icon"><img src="../materials/icons8-тест-пройден-96.png" alt=""></span>
+                                            <span class="stat-text">
+                                                <span class="stat-value" id="profileStatsCompleted">—</span>
+                                                <span class="stat-label">Выполнено задач</span>
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section class="profile-card notes-card">
+                                <div class="profile-card-header">
+                                    <div class="profile-card-title">
+                                        <span class="profile-card-icon"><img src="../materials/icons8-закладка-лента-120.png" alt=""></span>
+                                        <div>
+                                            <h2>Мои заметки</h2>
+                                            <p class="profile-card-sub">Личные записи, видны только вам</p>
+                                        </div>
+                                    </div>
+                                    <button class="btn-icon" id="profileAddNoteBtn" title="Новая заметка" aria-label="Новая заметка">
+                                        <img src="../materials/icons8-добавить-96.png" class="ui-icon ui-icon-inline" alt="">
+                                    </button>
+                                </div>
+                                <div class="profile-card-body">
+                                    <div class="notes-list" id="profileNotesList">
+                                        <div class="empty-state">
+                                            <p>Загрузка заметок...</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
                         </div>
                     </div>
+                </section>
 
-                    <!-- Рабочая информация -->
-                    <div class="profile-card">
-                        <div class="profile-card-header">
-                            <h3>Рабочая информация</h3>
-                        </div>
-                        <div class="profile-card-body">
-                            <div class="profile-field">
-                                <label>Должность</label>
-                                <div class="profile-field-value" id="profileWorkPosition">—</div>
+                <section class="profile-panel" id="panel-notifications" role="tabpanel" aria-labelledby="tab-notifications" hidden>
+                    <div class="settings-grid">
+                        <section class="profile-card">
+                            <div class="profile-card-header">
+                                <div class="profile-card-title">
+                                    <span class="profile-card-icon"><img src="../materials/icons8-уведомление-100.png" alt=""></span>
+                                    <div>
+                                        <h2>События</h2>
+                                        <p class="profile-card-sub">О чём уведомлять</p>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="profile-field">
-                                <label>Отдел</label>
-                                <div class="profile-field-value" id="profileWorkDepartment">—</div>
+                            <div class="profile-card-body">
+                                <div class="setting-row">
+                                    <div class="setting-info">
+                                        <span class="setting-label">Новые задачи</span>
+                                        <span class="setting-desc">Когда вам назначают задачу</span>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="notify_new_tasks" aria-label="Уведомлять о новых задачах">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <div class="setting-row">
+                                    <div class="setting-info">
+                                        <span class="setting-label">Статусы документов</span>
+                                        <span class="setting-desc">Когда документ переходит на ваше согласование</span>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="notify_doc_status" aria-label="Уведомлять об изменении статуса документов">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <div class="setting-row">
+                                    <div class="setting-info">
+                                        <span class="setting-label">Напоминания о сроках</span>
+                                        <span class="setting-desc">За день до истечения срока</span>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="notify_deadline" aria-label="Напоминать об истечении сроков">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
                             </div>
-                            <div class="profile-field">
-                                <label>Руководитель</label>
-                                <div class="profile-field-value" id="profileManager">—</div>
+                        </section>
+
+                        <section class="profile-card">
+                            <div class="profile-card-header">
+                                <div class="profile-card-title">
+                                    <span class="profile-card-icon"><img src="../materials/icons8-отправить-80.png" alt=""></span>
+                                    <div>
+                                        <h2>Каналы доставки</h2>
+                                        <p class="profile-card-sub">Куда отправлять уведомления</p>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="profile-field">
-                                <label>Дата начала работы</label>
-                                <div class="profile-field-value" id="profileStartDate">—</div>
+                            <div class="profile-card-body">
+                                <div class="setting-row">
+                                    <div class="setting-info">
+                                        <span class="setting-label">Внутренние уведомления</span>
+                                        <span class="setting-desc">В центре уведомлений КИС</span>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="notify_internal" aria-label="Внутренние уведомления">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <div class="setting-row">
+                                    <div class="setting-info">
+                                        <span class="setting-label">Уведомления по почте</span>
+                                        <span class="setting-desc">На адрес из контактной информации</span>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="notify_email" aria-label="Уведомления по электронной почте">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
                             </div>
-                        </div>
+                        </section>
                     </div>
+                    <p class="settings-footnote">
+                        <img src="../materials/icons8-галочка-96.png" alt="">
+                        <span>Изменения сохраняются автоматически</span>
+                        <span class="settings-save-status" id="notificationSaveStatus" role="status" aria-live="polite"></span>
+                    </p>
+                </section>
 
-                    <!-- Изменить пароль -->
-                    <div class="profile-card">
-                        <div class="profile-card-header">
-                            <h3>Смена пароля</h3>
-                        </div>
-                        <div class="profile-card-body">
-                            <div class="profile-field">
-                                <label>Текущий пароль</label>
-                                <input type="password" id="profileCurrentPassword" class="profile-input" placeholder="••••••••">
+                <section class="profile-panel" id="panel-appearance" role="tabpanel" aria-labelledby="tab-appearance" hidden>
+                    <div class="settings-grid">
+                        <section class="profile-card">
+                            <div class="profile-card-header">
+                                <div class="profile-card-title">
+                                    <span class="profile-card-icon"><img src="../materials/icons8-солнце-96.png" alt=""></span>
+                                    <div>
+                                        <h2>Тема оформления</h2>
+                                        <p class="profile-card-sub">Светлая или тёмная</p>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="profile-field">
-                                <label>Новый пароль</label>
-                                <input type="password" id="profileNewPassword" class="profile-input" placeholder="Новый пароль">
+                            <div class="profile-card-body">
+                                <div class="theme-options">
+                                    <button class="theme-option" type="button" data-theme="light">
+                                        <span class="theme-preview light"></span>
+                                        <span>Светлая</span>
+                                    </button>
+                                    <button class="theme-option" type="button" data-theme="dark">
+                                        <span class="theme-preview dark"></span>
+                                        <span>Тёмная</span>
+                                    </button>
+                                </div>
                             </div>
-                            <div class="profile-field">
-                                <label>Подтверждение</label>
-                                <input type="password" id="profileConfirmPassword" class="profile-input" placeholder="Подтвердите пароль">
+                        </section>
+
+                        <section class="profile-card">
+                            <div class="profile-card-header">
+                                <div class="profile-card-title">
+                                    <span class="profile-card-icon"><img src="../materials/icons8-настройки-окна-браузера-96.png" alt=""></span>
+                                    <div>
+                                        <h2>Акцентный цвет</h2>
+                                        <p class="profile-card-sub">Кнопки и активные элементы</p>
+                                    </div>
+                                </div>
                             </div>
-                            <button class="buttonbase" id="profileChangePasswordBtn">Сменить пароль</button>
-                        </div>
+                            <div class="profile-card-body">
+                                <div class="accent-colors" id="accentColors">
+                                    <button class="accent-color" type="button" data-color="#2563eb" style="background: #2563eb;" title="Синий" aria-label="Синий акцент"></button>
+                                    <button class="accent-color" type="button" data-color="#0f766e" style="background: #0f766e;" title="Бирюзовый" aria-label="Бирюзовый акцент"></button>
+                                    <button class="accent-color" type="button" data-color="#16a34a" style="background: #16a34a;" title="Зелёный" aria-label="Зелёный акцент"></button>
+                                    <button class="accent-color" type="button" data-color="#d97706" style="background: #d97706;" title="Янтарный" aria-label="Янтарный акцент"></button>
+                                    <button class="accent-color" type="button" data-color="#7c3aed" style="background: #7c3aed;" title="Фиолетовый" aria-label="Фиолетовый акцент"></button>
+                                    <button class="accent-color" type="button" data-color="#dc2626" style="background: #dc2626;" title="Красный" aria-label="Красный акцент"></button>
+                                    <button class="accent-color" type="button" data-color="#475569" style="background: #475569;" title="Графитовый" aria-label="Графитовый акцент"></button>
+                                    <button class="accent-color custom" type="button" id="customAccentBtn" style="background: linear-gradient(135deg, #2563eb, #16a34a, #f59e0b);" title="Свой цвет" aria-label="Выбрать свой акцентный цвет"></button>
+                                    <input type="color" id="customColorPicker" style="display: none;" value="#2563eb" aria-label="Свой акцентный цвет">
+                                </div>
+                                <p class="settings-hint">Выберите готовый цвет или задайте свой.</p>
+                            </div>
+                        </section>
                     </div>
-                </div>
+                </section>
 
-                <!-- Правая колонка -->
-                <div class="profile-right">
-
-                    <!-- Статистика -->
-                    <div class="profile-card stats-card">
-                        <div class="profile-card-header">
-                            <h3><img src="../materials/icons8-статистика-96.png" class="ui-icon ui-icon-inline" alt=""> Статистика</h3>
-                        </div>
-                        <div class="profile-card-body">
-                            <div class="stats-grid" id="profileStats">
-                                <div class="stat-item">
-                                    <span class="stat-value" id="profileStatsTasks">0</span>
-                                    <span class="stat-label">Задач в работе</span>
-                                </div>
-                                <div class="stat-item">
-                                    <span class="stat-value" id="profileStatsDocs">0</span>
-                                    <span class="stat-label">Документов</span>
-                                </div>
-                                <div class="stat-item">
-                                    <span class="stat-value" id="profileStatsProcesses">0</span>
-                                    <span class="stat-label">Активных процессов</span>
-                                </div>
-                                <div class="stat-item">
-                                    <span class="stat-value" id="profileStatsUnread">0</span>
-                                    <span class="stat-label">Непрочитанных</span>
-                                </div>
-                                <div class="stat-item">
-                                    <span class="stat-value" id="profileStatsChats">0</span>
-                                    <span class="stat-label">Чатов</span>
-                                </div>
-                                <div class="stat-item">
-                                    <span class="stat-value" id="profileStatsCompleted">0</span>
-                                    <span class="stat-label">Выполнено задач</span>
+                <section class="profile-panel" id="panel-security" role="tabpanel" aria-labelledby="tab-security" hidden>
+                    <div class="settings-grid">
+                        <section class="profile-card">
+                            <div class="profile-card-header">
+                                <div class="profile-card-title">
+                                    <span class="profile-card-icon"><img src="../materials/icons8-ключ-96.png" alt=""></span>
+                                    <div>
+                                        <h2>Смена пароля</h2>
+                                        <p class="profile-card-sub">После смены нужно войти заново</p>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
+                            <div class="profile-card-body">
+                                <div class="password-fields">
+                                    <div class="profile-field">
+                                        <label for="profileCurrentPassword">Текущий пароль</label>
+                                        <input type="password" id="profileCurrentPassword" class="profile-input" placeholder="••••••••" autocomplete="current-password">
+                                    </div>
+                                    <div class="profile-field">
+                                        <label for="profileNewPassword">Новый пароль</label>
+                                        <input type="password" id="profileNewPassword" class="profile-input" placeholder="Минимум 6 символов" autocomplete="new-password">
+                                    </div>
+                                    <div class="profile-field">
+                                        <label for="profileConfirmPassword">Подтверждение</label>
+                                        <input type="password" id="profileConfirmPassword" class="profile-input" placeholder="Повторите новый пароль" autocomplete="new-password">
+                                    </div>
+                                    <button class="buttonbase" id="profileChangePasswordBtn"><img src="../materials/icons8-ключ-96.png" class="ui-icon ui-icon-inline" alt=""> Сменить пароль</button>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="profile-card">
+                            <div class="profile-card-header">
+                                <div class="profile-card-title">
+                                    <span class="profile-card-icon"><img src="../materials/icons8-замок-96.png" alt=""></span>
+                                    <div>
+                                        <h2>Активные сессии</h2>
+                                        <p class="profile-card-sub">Сессия завершается после 60 минут без активности</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="profile-card-body">
+                                <div class="session-list" id="activeSessionsList">
+                                    <div class="empty-state"><p>Загрузка сессий...</p></div>
+                                </div>
+                                <button class="buttonbase btn-outline btn-small" id="terminateOtherSessionsBtn">
+                                    <img src="../materials/icons8-выход-96.png" class="ui-icon ui-icon-inline" alt="">
+                                    <span id="terminateOtherSessionsLabel">Завершить другие сессии</span>
+                                </button>
+                            </div>
+                        </section>
+
+                        <section class="profile-card settings-span-2">
+                            <div class="profile-card-header">
+                                <div class="profile-card-title">
+                                    <span class="profile-card-icon"><img src="../materials/icons8-история-96.png" alt=""></span>
+                                    <div>
+                                        <h2>История входов</h2>
+                                        <p class="profile-card-sub">Последние 20 завершённых сессий</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="profile-card-body">
+                                <div class="history-list" id="loginHistoryList">
+                                    <div class="empty-state"><p>Загрузка истории...</p></div>
+                                </div>
+                            </div>
+                        </section>
                     </div>
-                </div>
+                </section>
             </div>
         </div>
     </div>
 
-    <!-- Модалка создания заметки -->
-    <div id="noteModal" class="admin-modal" style="display: none;">
-        <div class="modal-content" style="max-width: 450px;">
+    <div id="noteModal" class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="noteModalTitleText">
+        <div class="modal-content modal-sm">
             <div class="modal-header">
-                <h2 id="noteModalTitle"><img src="../materials/icons8-закладка-лента-120.png" class="ui-icon ui-icon-inline" alt=""> Моя заметка</h2>
-                <button class="modal-close" onclick="closeModal('noteModal')"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть"></button>
+                <h2><img src="../materials/icons8-закладка-лента-120.png" class="ui-icon ui-icon-inline" alt=""> <span id="noteModalTitleText">Моя заметка</span></h2>
+                <button class="modal-close" type="button" id="noteModalCloseBtn" aria-label="Закрыть">
+                    <img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="">
+                </button>
             </div>
             <div class="modal-body">
                 <form id="noteForm">
                     <input type="hidden" id="noteId">
                     <div class="form-group">
-                        <label>Название (необязательно)</label>
+                        <label for="noteTitle">Название (необязательно)</label>
                         <input type="text" id="noteTitle" placeholder="Введите название..." class="form-input">
                     </div>
                     <div class="form-group">
-                        <label>Текст заметки *</label>
-                        <textarea id="noteContent" placeholder="Что хотите запомнить?" rows="4"></textarea>
+                        <label for="noteContent">Текст заметки *</label>
+                        <textarea id="noteContent" class="form-textarea profile-textarea" placeholder="Что хотите запомнить?" rows="4"></textarea>
                     </div>
                 </form>
             </div>
             <div class="modal-footer">
-                <button class="buttonbase" onclick="closeModal('noteModal')"><img src="../materials/icons8-cancel-96.png" class="ui-icon ui-icon-inline" alt=""> Отмена</button>
-                <button class="buttonbase" id="saveNoteBtn" onclick="saveNote()"><img src="../materials/icons8-сохранить-96.png" class="ui-icon ui-icon-inline" alt=""> Сохранить</button>
+                <button class="buttonbase btn-outline" type="button" id="noteModalCancelBtn"><img src="../materials/icons8-cancel-96.png" class="ui-icon ui-icon-inline" alt=""> Отмена</button>
+                <button class="buttonbase" type="button" id="saveNoteBtn"><img src="../materials/icons8-сохранить-96.png" class="ui-icon ui-icon-inline" alt=""> Сохранить</button>
             </div>
         </div>
     </div>
 
-    <script src="/scripts/api.js"></script>
-    <script src="/scripts/main.js"></script>
-    <script src="/scripts/profile.js"></script>
+    <script src="../scripts/api.js"></script>
+    <script src="../scripts/main.js"></script>
+    <script src="../scripts/profile.js"></script>
 </body>
 </html>

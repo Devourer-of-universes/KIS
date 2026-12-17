@@ -233,23 +233,35 @@
     background: var(--c_surf);
     border-radius: var(--border-radius-lg);
     padding: 20px;
-    transition: var(--transition);
     border: 1px solid var(--c_border);
     box-shadow: var(--shadow-sm);
     position: relative;
-    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 190px;
+    cursor: pointer;
 }
 
-.role-card:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--shadow-md);
-    border-color: var(--c_acc);
+.role-card:focus-visible {
+    outline: 2px solid var(--c_acc);
+    outline-offset: 2px;
+}
+
+.role-card-empty {
+    grid-column: 1 / -1;
+    padding: 32px;
+    text-align: center;
+    color: var(--c_surf_txt);
+    background: var(--c_surf);
+    border: 1px solid var(--c_border);
+    border-radius: var(--border-radius-lg);
 }
 
 .role-card-header {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
+    gap: 10px;
     margin-bottom: 12px;
 }
 
@@ -257,6 +269,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
 }
 
 .role-card-title h3 {
@@ -264,10 +277,25 @@
     font-size: 18px;
     font-weight: 600;
     color: var(--c_bg_txt);
+    overflow-wrap: anywhere;
 }
 
 .role-card-icon {
-    font-size: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: var(--c_acchalf);
+}
+
+.role-card-icon .ui-icon {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    filter: var(--icon-filter-content);
 }
 
 .role-card-badge {
@@ -276,23 +304,44 @@
     border-radius: 20px;
     font-size: 11px;
     font-weight: 500;
+    white-space: nowrap;
     color: var(--c_acc);
 }
 
 .role-card-desc {
     color: var(--c_surf_txt);
     font-size: 13px;
-    margin-bottom: 16px;
+    margin: 0 0 14px;
     line-height: 1.4;
+    flex-grow: 1;
+}
+
+.role-card-perms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+
+.role-perm-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border: 1px solid var(--c_border);
+    border-radius: 999px;
+    background: var(--c_bg);
+    color: var(--c_surf_txt);
+    font-size: 11px;
+    font-weight: 500;
 }
 
 .role-card-stats {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 10px;
     padding-top: 12px;
     border-top: 1px solid var(--c_border);
-    margin-top: 8px;
 }
 
 .role-card-users {
@@ -303,35 +352,54 @@
     color: var(--c_surf_txt);
 }
 
-.role-card-users span:first-child {
-    font-size: 18px;
+.role-card-users .ui-icon {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    filter: var(--icon-filter-content);
 }
 
 .role-card-actions {
     display: flex;
-    gap: 8px;
-    opacity: 0;
-    transition: var(--transition);
-}
-
-.role-card:hover .role-card-actions {
-    opacity: 1;
+    gap: 6px;
 }
 
 .role-card-actions .btn-icon {
-    background: transparent;
-    padding: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--c_border);
+    border-radius: 8px;
+    background: var(--c_bg);
+}
+
+.role-card-actions .btn-icon .ui-icon {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    filter: var(--icon-filter-content);
 }
 
 .role-card-actions .btn-icon:hover {
-    background: var(--c_acchalf);
+    background: var(--c_acc);
+    border-color: var(--c_acc);
 }
 
+.role-card-actions .btn-icon:hover .ui-icon {
+    filter: brightness(0) invert(1);
+}
 
+.role-card-actions .btn-icon.btn-delete:hover {
+    background: var(--c_error);
+    border-color: var(--c_error);
+}
 
 .role-card.system .role-card-badge {
-    background: rgba(108, 117, 125, 0.15);
-    color: #6c757d;
+    background: var(--c_acchalf);
+    color: var(--c_surf_txt);
 }
 
 /* ========== КАРТОЧКИ НАСТРОЕК ========== */
@@ -701,6 +769,7 @@
     font-size: 32px;
     font-weight: 700;
     margin-bottom: 8px;
+    color: white;
 }
 
 .metric-label {
@@ -1826,7 +1895,7 @@
 }
 
 .modal-body .stats-card {
-    background: linear-gradient(135deg, var(--c_acc), var(--с_brightacc));
+    background: linear-gradient(135deg, var(--c_acc), var(--c_brightacc));
     padding: 20px;
     border-radius: 16px;
     text-align: center;
@@ -2156,6 +2225,15 @@
     border-color: var(--c_acc);
     box-shadow: var(--shadow-md);
     transform: translateY(-2px);
+}
+
+.doc-template-card-clickable {
+    cursor: pointer;
+}
+
+.doc-template-card-clickable:focus-visible {
+    outline: 2px solid var(--c_acc);
+    outline-offset: 2px;
 }
 
 .doc-template-card-header {
@@ -3650,4 +3728,5 @@
 .report-chart-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; color: var(--c_bg_txt); }
 .report-chart-wrap { position: relative; height: 280px; width: 100%; }
 .report-chart-wrap canvas { width: 100% !important; height: 100% !important; }
+.chart-empty { height: 100%; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--c_border); border-radius: 10px; color: var(--c_surf_txt); background: var(--c_bg); font-size: 13px; text-align: center; padding: 16px; }
 @media (max-width: 1100px) { .reports-charts-grid { grid-template-columns: 1fr; } .report-chart-card.report-chart-wide { grid-column: span 1; } }

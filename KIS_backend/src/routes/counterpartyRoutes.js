@@ -3,6 +3,7 @@ const router = express.Router();
 const { authMiddleware } = require('../middleware/auth');
 const { checkDocumentPermission } = require('../middleware/documentPermissions');
 const { query } = require('../config/database');
+const { safePagination, validateEmail, validatePhone, handleValidation } = require('../utils/validation');
 
 // =====================================================
 // СПРАВОЧНИК КОНТРАГЕНТОВ
@@ -24,6 +25,7 @@ router.get('/counterparties', authMiddleware, async (req, res) => {
         const allowedSortFields = ['name', 'inn', 'created_at', 'updated_at'];
         const safeSortBy = allowedSortFields.includes(sort_by) ? sort_by : 'name';
         const safeSortDir = sort_dir.toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+        const pagination = safePagination(limit, offset);
         
         let sql = `
             SELECT 
@@ -57,7 +59,7 @@ router.get('/counterparties', authMiddleware, async (req, res) => {
         
         sql += ` ORDER BY c.${safeSortBy} ${safeSortDir}`;
         sql += ` LIMIT $${idx++} OFFSET $${idx++}`;
-        params.push(parseInt(limit), parseInt(offset));
+        params.push(pagination.limit, pagination.offset);
         
         const result = await query(sql, params);
         
@@ -92,12 +94,13 @@ router.get('/counterparties', authMiddleware, async (req, res) => {
         res.json({ 
             counterparties, 
             total: parseInt(countResult.rows[0].count),
-            limit: parseInt(limit),
-            offset: parseInt(offset)
+            limit: pagination.limit,
+            offset: pagination.offset
         });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Get counterparties error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -128,7 +131,7 @@ router.get('/counterparties/:id', authMiddleware, async (req, res) => {
         res.json({ counterparty });
     } catch (error) {
         console.error('Get counterparty error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -153,9 +156,14 @@ router.post('/counterparties',
         } = req.body;
         
         // Валидация
-        if (!name || name.trim() === '') {
+        if (!name || String(name).trim() === '') {
             return res.status(400).json({ error: 'Укажите название контрагента' });
         }
+        if (String(name).trim().length > 255) {
+            return res.status(400).json({ error: 'Название контрагента слишком длинное' });
+        }
+        const emailNormalized = validateEmail(email);
+        const phoneNormalized = validatePhone(phone);
         
         // Проверка ИНН (если указан)
         if (inn && !/^\d{10}$|^\d{12}$/.test(inn)) {
@@ -194,16 +202,17 @@ router.post('/counterparties',
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             RETURNING *`,
             [
-                name.trim(), full_name, inn, kpp, ogrn,
-                address, postal_address, phone, email,
+                String(name).trim(), full_name, inn, kpp, ogrn,
+                address, postal_address, phoneNormalized, emailNormalized,
                 contact_person, contact_position, req.userId
             ]
         );
         
         res.status(201).json({ counterparty: result.rows[0] });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Create counterparty error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -219,6 +228,10 @@ router.put('/counterparties/:id',
             address, postal_address, phone, email,
             contact_person, contact_position, is_active
         } = req.body;
+        
+        if (name !== undefined && (!String(name).trim() || String(name).trim().length > 255)) {
+            return res.status(400).json({ error: 'Некорректное название контрагента' });
+        }
         
         // Валидация ИНН
         if (inn && !/^\d{10}$|^\d{12}$/.test(inn)) {
@@ -243,18 +256,21 @@ router.put('/counterparties/:id',
         const values = [];
         let idx = 1;
         
-        if (name !== undefined) { updates.push(`name = $${idx++}`); values.push(name); }
+        if (name !== undefined) { updates.push(`name = $${idx++}`); values.push(String(name).trim()); }
         if (full_name !== undefined) { updates.push(`full_name = $${idx++}`); values.push(full_name); }
         if (inn !== undefined) { updates.push(`inn = $${idx++}`); values.push(inn); }
         if (kpp !== undefined) { updates.push(`kpp = $${idx++}`); values.push(kpp); }
         if (ogrn !== undefined) { updates.push(`ogrn = $${idx++}`); values.push(ogrn); }
         if (address !== undefined) { updates.push(`address = $${idx++}`); values.push(address); }
         if (postal_address !== undefined) { updates.push(`postal_address = $${idx++}`); values.push(postal_address); }
-        if (phone !== undefined) { updates.push(`phone = $${idx++}`); values.push(phone); }
-        if (email !== undefined) { updates.push(`email = $${idx++}`); values.push(email); }
+        if (phone !== undefined) { updates.push(`phone = $${idx++}`); values.push(validatePhone(phone)); }
+        if (email !== undefined) { updates.push(`email = $${idx++}`); values.push(validateEmail(email)); }
         if (contact_person !== undefined) { updates.push(`contact_person = $${idx++}`); values.push(contact_person); }
         if (contact_position !== undefined) { updates.push(`contact_position = $${idx++}`); values.push(contact_position); }
-        if (is_active !== undefined) { updates.push(`is_active = $${idx++}`); values.push(is_active); }
+        if (is_active !== undefined) {
+            if (typeof is_active !== 'boolean') return res.status(400).json({ error: 'Некорректный статус контрагента' });
+            updates.push(`is_active = $${idx++}`); values.push(is_active);
+        }
         
         if (updates.length === 0) {
             return res.status(400).json({ error: 'Нет данных для обновления' });
@@ -276,8 +292,9 @@ router.put('/counterparties/:id',
         
         res.json({ counterparty: result.rows[0] });
     } catch (error) {
+        if (error.name === 'ValidationError') return handleValidation(error, res);
         console.error('Update counterparty error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -321,7 +338,7 @@ router.delete('/counterparties/:id',
         res.json({ success: true, message: 'Контрагент удалён' });
     } catch (error) {
         console.error('Delete counterparty error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 
@@ -346,7 +363,7 @@ router.post('/counterparties/:id/restore',
         res.json({ counterparty: result.rows[0] });
     } catch (error) {
         console.error('Restore counterparty error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
 });
 

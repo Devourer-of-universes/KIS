@@ -769,7 +769,7 @@
     font-size: 32px;
     font-weight: 700;
     margin-bottom: 8px;
-    color: white;
+    color: var(--c_on_accent);
 }
 
 .metric-label {
@@ -1179,7 +1179,7 @@
     align-items: center;
     gap: 25px;
     padding: 20px;
-    /* background: linear-gradient(135deg, var(--bg-light), #ffffff); */
+    /* background: linear-gradient(135deg, var(--bg-light), var(--c_surf)); */
     border-radius: 12px;
     margin-bottom: 25px;
     border: 1px solid var(--c_acchalf);

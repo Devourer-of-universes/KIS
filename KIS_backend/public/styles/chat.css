@@ -929,7 +929,7 @@ body {
 }
 
 .message.sent .message-link {
-    color: #fff;
+    color: var(--c_on_accent);
     text-decoration: underline;
 }
 /* Действия над сообщением */
@@ -945,7 +945,7 @@ body {
     gap: 5px;
     opacity: 0;
     transition: opacity 0.2s;
-    background: var(--c_surf, white);
+    background: var(--c_surf);
     border-radius: 20px;
     padding: 4px 8px;
     box-shadow: var(--shadow-md);
@@ -981,7 +981,7 @@ body {
 
 /* Контекстное меню для сообщений */
 .message-context-menu {
-    background: var(--c_surf, white);
+    background: var(--c_surf);
     border-radius: 12px;
     box-shadow: var(--shadow-lg);
     z-index: 10000;
@@ -1168,7 +1168,7 @@ body {
 }
 
 .modal-container {
-    background: var(--c_surf, white);
+    background: var(--c_surf);
     border-radius: 28px;
     width: 450px;
     max-width: 90%;
@@ -1218,7 +1218,7 @@ body {
     border: 1px solid var(--c_surf_txt, #ddd);
     border-radius: 12px;
     font-size: 14px;
-    background: var(--c_surf, white);
+    background: var(--c_surf);
     transition: border-color 0.2s;
 }
 
@@ -1565,7 +1565,7 @@ body {
 }
 
 .message.sent .forwarded-message div[style*="color: var(--c_acc)"] {
-    color: white !important;
+    color: var(--c_on_accent) !important;
     opacity: 0.9;
 }
 /* Вкладки в левом меню */
@@ -1659,9 +1659,9 @@ body {
     transition: all 0.2s;
 }
 
-.btn-accept { background: #10b981; color: var(--ui-modal-header-text, var(--c_bg_txt)); }
-.btn-decline { background: #ef4444; color: var(--ui-modal-header-text, var(--c_bg_txt)); }
-.btn-write { background: var(--c_acc); color: var(--ui-modal-header-text, var(--c_bg_txt)); }
+.btn-accept { background: #10b981; color: var(--c_on_accent); }
+.btn-decline { background: #ef4444; color: var(--c_on_accent); }
+.btn-write { background: var(--c_acc); color: var(--c_on_accent); }
 .btn-add-contact { background: var(--c_acchalf); color: var(--c_acc); }
 
 .btn-accept:hover, .btn-write:hover { opacity: 0.8; }
@@ -1772,7 +1772,7 @@ body {
     padding: 11px 12px;
     border: 1px solid var(--ui-border, var(--c_surf_txt, #ddd));
     border-radius: 10px;
-    background: var(--ui-modal-bg, var(--c_surf, white));
+    background: var(--ui-modal-bg, var(--c_surf));
     color: var(--c_surf_txt, #333);
     font-size: 14px;
     cursor: pointer;
@@ -3005,7 +3005,7 @@ body {
 }
 
 .message.sent .forwarded-label {
-    color: var(--c_acc_text, #ffffff);
+    color: var(--c_on_accent, #f8fafc);
 }
 
 .message.sent .forwarded-label img {

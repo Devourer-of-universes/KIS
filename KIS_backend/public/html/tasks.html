@@ -695,138 +695,143 @@
                 </section>
                 <!-- Секция карточки задачи -->
                 <section class="base-section" id="base-section-task-view">
-                    <div class="task-view-shell">
-                        <div class="task-view-header">
-                            <div class="task-view-header-left">
-                                <h2 class="task-view-heading" id="taskViewTitle"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Задача</h2>
-                                <span class="task-view-badge" id="taskViewStatusBadge">Ожидает</span>
-                                <span class="task-view-number" id="taskViewId">№—</span>
+                    <div class="google-form-editor">
+                        <div class="form-editor-header">
+                            <div class="form-editor-title-section">
+                                <h2 id="taskViewTitle"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Задача</h2>
+                                <div class="task-status-badge status-pending" id="taskViewStatusBadge">Ожидает</div>
+                                <span class="form-editor-number" id="taskViewId">№—</span>
                             </div>
-                            <div class="task-view-actions">
+                            <div class="form-editor-actions">
                                 <button class="buttonbase btn-outline" id="taskViewCloseBtn"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt=""> Закрыть</button>
                                 <button class="buttonbase" id="taskViewSaveBtn">Сохранить изменения</button>
                             </div>
                         </div>
-
-                        <div class="task-view-toolbar">
-                            <div class="task-view-title-block">
-                                <span class="task-view-caption">Название задачи</span>
-                                <div class="task-view-title" id="taskViewTitleDisplay">—</div>
-                            </div>
-                            <div class="task-view-toolbar-controls">
-                                <label class="task-view-control">
-                                    <span class="task-view-caption">Статус</span>
-                                    <select id="taskViewStatus" class="task-view-select">
-                                        <option value="pending">Ожидает</option>
-                                        <option value="in_progress">В работе</option>
-                                        <option value="completed">Выполнена</option>
-                                        <option value="cancelled">Отменена</option>
-                                    </select>
-                                </label>
-                                <label class="task-view-control">
-                                    <span class="task-view-caption">Приоритет</span>
-                                    <select id="taskViewPriority" class="task-view-select">
-                                        <option value="low">Низкий</option>
-                                        <option value="medium">Средний</option>
-                                        <option value="high">Высокий</option>
-                                        <option value="critical">Критический</option>
-                                    </select>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="task-view-body">
-                            <div class="task-view-grid">
-                                <div class="task-view-left">
-                                    <div class="task-view-section">
-                                        <div class="task-view-section-title"><img src="../materials/icons8-статистика-96.png" class="ui-icon ui-icon-inline" alt=""> Прогресс выполнения</div>
-                                        <div class="task-progress-wrap">
-                                            <div class="task-progress-header">
-                                                <span id="taskViewProgressValue">0%</span>
-                                            </div>
-                                            <input type="range" id="taskViewProgress" class="task-progress-slider" min="0" max="100" value="0"
-                                                oninput="document.getElementById('taskViewProgressValue').textContent = this.value + '%'">
-                                            <div class="task-progress-labels">
-                                                <span>0%</span>
-                                                <span>50%</span>
-                                                <span>100%</span>
-                                            </div>
+                        
+                        <div class="google-form-container">
+                                                        <div class="google-form-header">
+                                <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+                                    <div style="flex: 1; min-width: 220px;">
+                                        <div style="font-size: 12px; color: var(--c_surf_txt); margin-bottom: 4px;">Название задачи</div>
+                                        <div id="taskViewTitleDisplay" style="font-size: 24px; font-weight: 700; color: var(--c_bg_txt); line-height: 1.25;">—</div>
+                                    </div>
+                                    <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start;">
+                                        <div>
+                                            <div style="font-size: 11px; color: var(--c_surf_txt); margin-bottom: 6px;">Статус</div>
+                                            <select id="taskViewStatus" class="task-view-select" style="min-width: 160px;">
+                                                <option value="pending">Ожидает</option>
+                                                <option value="in_progress">В работе</option>
+                                                <option value="completed">Выполнена</option>
+                                                <option value="cancelled">Отменена</option>
+                                            </select>
                                         </div>
-                                    </div>
-
-                                    <div class="task-view-section">
-                                        <div class="task-view-section-title"><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-inline" alt=""> Описание</div>
-                                        <div id="taskViewDescription" class="task-view-description">—</div>
-                                    </div>
-
-                                    <div class="task-view-section">
-                                        <div class="task-view-section-title"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Свойства</div>
-                                        <div class="task-view-props">
-                                            <div class="task-view-prop">
-                                                <span class="prop-label">Дата начала</span>
-                                                <span class="prop-value" id="taskViewStartDate">—</span>
-                                            </div>
-                                            <div class="task-view-prop">
-                                                <span class="prop-label">Срок выполнения</span>
-                                                <span class="prop-value" id="taskViewDueDate">—</span>
-                                            </div>
-                                            <div class="task-view-prop">
-                                                <span class="prop-label">Исполнитель</span>
-                                                <span class="prop-value" id="taskViewAssignee">—</span>
-                                            </div>
-                                            <div class="task-view-prop">
-                                                <span class="prop-label">Создатель</span>
-                                                <span class="prop-value" id="taskViewCreator">—</span>
-                                            </div>
+                                        <div>
+                                            <div style="font-size: 11px; color: var(--c_surf_txt); margin-bottom: 6px;">Приоритет</div>
+                                            <select id="taskViewPriority" class="task-view-select" style="min-width: 140px;">
+                                                <option value="low">Низкий</option>
+                                                <option value="medium">Средний</option>
+                                                <option value="high">Высокий</option>
+                                                <option value="critical">Критический</option>
+                                            </select>
                                         </div>
-                                    </div>
-
-                                    <div id="taskViewCustomFields" class="task-view-section" style="display: none;">
-                                        <div class="task-view-section-title"><img src="../materials/icons8-задачи-96.png" class="ui-icon ui-icon-inline" alt=""> Дополнительные поля</div>
-                                        <div id="taskViewCustomFieldsContainer" class="task-view-props"></div>
                                     </div>
                                 </div>
+                            </div>
+                            
+                            <div class="google-form-body" style="padding: 0;">
+                                <div class="task-view-layout">
+                                    <div class="task-view-main">
+                                        <div class="task-view-section">
+                                            <div class="task-view-section-title"><img src="../materials/icons8-статистика-96.png" class="ui-icon ui-icon-inline" alt=""> Прогресс выполнения</div>
+                                            <div class="task-progress-wrap">
+                                                <div class="task-progress-header">
+                                                    <span id="taskViewProgressValue" class="task-progress-value">0%</span>
+                                                </div>
+                                                <input type="range" id="taskViewProgress" class="task-progress-slider" min="0" max="100" value="0"
+                                                    oninput="document.getElementById('taskViewProgressValue').textContent = this.value + '%'">
+                                                <div class="task-progress-labels">
+                                                    <span>0%</span>
+                                                    <span>50%</span>
+                                                    <span>100%</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        
+                                        <div class="task-view-section">
+                                            <div class="task-view-section-title"><img src="../materials/icons8-документ-96.png" class="ui-icon ui-icon-inline" alt=""> Описание</div>
+                                            <div id="taskViewDescription" style="font-size: 14px; color: var(--c_bg_txt); line-height: 1.6; padding: 4px 0;">—</div>
+                                        </div>
+                                        
+                                        <div class="task-view-section">
+                                            <div class="task-view-section-title"><img src="../materials/icons8-информация-96.png" class="ui-icon ui-icon-inline" alt=""> Реквизиты</div>
+                                            <div class="task-view-props">
+                                                <div class="task-view-prop">
+                                                    <span class="prop-label">Дата начала</span>
+                                                    <span class="prop-value" id="taskViewStartDate">—</span>
+                                                </div>
+                                                <div class="task-view-prop">
+                                                    <span class="prop-label">Срок выполнения</span>
+                                                    <span class="prop-value" id="taskViewDueDate">—</span>
+                                                </div>
+                                                <div class="task-view-prop">
+                                                    <span class="prop-label">Исполнитель</span>
+                                                    <span class="prop-value" id="taskViewAssignee">—</span>
+                                                </div>
+                                                <div class="task-view-prop">
+                                                    <span class="prop-label">Создатель</span>
+                                                    <span class="prop-value" id="taskViewCreator">—</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        
+                                        <div id="taskViewCustomFields" class="task-view-section" style="display: none;">
+                                            <div class="task-view-section-title"><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""> Дополнительные поля</div>
+                                            <div id="taskViewCustomFieldsContainer" class="task-view-props"></div>
+                                        </div>
 
-                                <div class="task-view-right">
-                                    <div class="task-view-section">
-                                        <div class="task-view-section-title task-view-comments-title">
-                                            <span><img src="../materials/icons8-чат-96.png" class="ui-icon ui-icon-inline" alt=""> Комментарии</span>
-                                            <span id="taskViewCommentsCount" class="task-view-counter">0</span>
+                                        <div class="task-view-section task-meta">
+                                            <div class="task-view-section-title">Информация</div>
+                                            <div class="task-view-props">
+                                                <div class="task-view-prop">
+                                                    <span class="prop-label">Создана</span>
+                                                    <span class="prop-value" id="taskViewCreatedDate">—</span>
+                                                </div>
+                                                <div class="task-view-prop">
+                                                    <span class="prop-label">Обновлена</span>
+                                                    <span class="prop-value" id="taskViewUpdatedDate">—</span>
+                                                </div>
+                                                <div class="task-view-prop">
+                                                    <span class="prop-label">Шаблон</span>
+                                                    <span class="prop-value" id="taskViewTemplate">—</span>
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div id="taskViewCommentsList" class="task-comments-list">
-                                            <div class="task-empty">Нет комментариев</div>
+                                    </div>
+
+                                    <aside class="task-view-comments-panel">
+                                        <div class="task-view-comments-head">
+                                            <div class="task-view-comments-title"><img src="../materials/icons8-чат-96.png" class="ui-icon ui-icon-inline" alt=""> Комментарии</div>
+                                            <span id="taskViewCommentsCount" class="task-view-comments-count">0</span>
                                         </div>
-                                        <div class="task-comment-input">
-                                            <textarea id="taskViewNewComment" class="task-textarea" rows="2" placeholder="Написать комментарий..."></textarea>
+                                        <div id="taskViewCommentsList" class="task-view-comments-list">
+                                            <div class="task-view-comments-empty">Нет комментариев</div>
+                                        </div>
+                                        <div class="task-view-comments-compose">
+                                            <textarea id="taskViewNewComment" rows="2" placeholder="Написать комментарий..."></textarea>
                                             <button class="buttonbase" id="taskViewAddCommentBtn">Отправить</button>
                                         </div>
-                                    </div>
-
-                                    <div class="task-view-section task-meta">
-                                        <div class="task-meta-row">
-                                            <span class="task-meta-label">Создана</span>
-                                            <span class="task-meta-value" id="taskViewCreatedDate">—</span>
-                                        </div>
-                                        <div class="task-meta-row">
-                                            <span class="task-meta-label">Обновлена</span>
-                                            <span class="task-meta-value" id="taskViewUpdatedDate">—</span>
-                                        </div>
-                                        <div class="task-meta-row">
-                                            <span class="task-meta-label">Шаблон</span>
-                                            <span class="task-meta-value" id="taskViewTemplate">—</span>
-                                        </div>
-                                    </div>
+                                    </aside>
                                 </div>
                             </div>
-                        </div>
-
-                        <div class="task-view-footer">
-                            <div>
-                                <button class="buttonbase btn-danger" id="taskViewDeleteBtn">Удалить</button>
-                            </div>
-                            <div class="task-view-footer-actions">
-                                <button class="buttonbase btn-outline" id="taskViewCloseBtn2"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть"> Закрыть</button>
-                                <button class="buttonbase" id="taskViewSaveBtn2">Сохранить</button>
+                            
+                            <div class="google-form-footer">
+                                <div style="display: flex; gap: 12px; align-items: center;">
+                                    <button class="buttonbase btn-danger" id="taskViewDeleteBtn">Удалить</button>
+                                </div>
+                                <div style="display: flex; gap: 12px;">
+                                    <button class="buttonbase btn-outline" id="taskViewCloseBtn2"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть"> Закрыть</button>
+                                    <button class="buttonbase" id="taskViewSaveBtn2">Сохранить</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1198,7 +1203,7 @@
                                 </button>
                                 <div class="task-modal-id">№<span id="taskIdDisplay">—</span></div>
                                 <input type="text" id="taskTitleFull" class="task-modal-title-input" placeholder="Введите название задачи...">
-                                <span id="taskStatusBadgeFull" class="task-status-badge status-pending">⏳ Ожидает</span>
+                                <span id="taskStatusBadgeFull" class="task-status-badge status-pending">Ожидает</span>
                             </div>
                             <div class="task-modal-header-right">
                                 <button class="task-modal-btn task-modal-btn-primary" id="saveTaskFullBtn">Сохранить</button>
@@ -1241,7 +1246,7 @@
                                         <div class="task-property">
                                             <label> Статус</label>
                                             <select id="taskStatusFull" class="task-modal-select">
-                                                <option value="pending">⏳ Ожидает</option>
+                                                <option value="pending">Ожидает</option>
                                                 <option value="in_progress"><img src="../materials/icons8-процесс-96.png" class="ui-icon ui-icon-inline" alt=""> В работе</option>
                                                 <option value="completed"><img src="../materials/icons8-галочка-96.png" class="ui-icon ui-icon-inline" alt=""> Выполнена</option>
                                                 <option value="cancelled">Отменена</option>

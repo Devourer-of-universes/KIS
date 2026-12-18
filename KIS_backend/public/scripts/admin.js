@@ -849,17 +849,9 @@ let isLoadingHistory = false;
         const userData = await userResponse.json();
         const user = userData.user;
         
-        // Загружаем статистику (оставим пока заглушкой)
-        const stats = {
-            documentsCreated: 24,
-            tasksCompleted: 156,
-            approvalsDone: 89,
-            activeProcesses: 5
-        };
-        
-        // Сначала создаём HTML структуру
+        // Формируем карточку (без фиктивной статистики; реальные показатели по другому пользователю отдельным API пока не собираются)
         body.innerHTML = `
-            <!-- ВИЗИТНАЯ КАРТОЧКА -->
+            <!-- Карточка сотрудника -->
             <div class="user-visit-card">
                 <div class="user-card-header">
                     <div class="user-card-avatar" role="button" tabindex="0" onclick="window.openUserProfileModal&&window.openUserProfileModal(${Number(user.id) || 0})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openUserProfileModal&&window.openUserProfileModal(${Number(user.id) || 0});}" title="Открыть профиль" style="cursor:pointer;">
@@ -871,7 +863,7 @@ let isLoadingHistory = false;
                         <div class="user-card-badges">
                             <span class="badge role-badge">${escapeHtml(user.role_name) || 'Пользователь'}</span>
                             <span class="badge status-badge status-${user.status === 'active' ? 'active' : 'inactive'}">
-                                ${user.status === 'active' ? ' Активен' : ' Заблокирован'}
+                                ${user.status === 'active' ? 'Активен' : 'Заблокирован'}
                             </span>
                         </div>
                         <p class="user-card-position">${escapeHtml(user.post_name) || 'Должность не указана'}</p>
@@ -880,109 +872,23 @@ let isLoadingHistory = false;
                 </div>
                 
                 <div class="user-card-details">
-                    <div class="detail-item">
-                        <span class="detail-icon"></span>
-                        <span class="detail-label">Логин:</span>
-                        <span class="detail-value">${escapeHtml(user.username)}</span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-icon"></span>
-                        <span class="detail-label">Email:</span>
-                        <span class="detail-value">${escapeHtml(user.email)}</span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-icon"></span>
-                        <span class="detail-label">Телефон:</span>
-                        <span class="detail-value">${escapeHtml(user.tel_num)}</span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-icon"></span>
-                        <span class="detail-label">Дата рождения:</span>
-                        <span class="detail-value">${user.birthday ? new Date(user.birthday).toLocaleDateString('ru-RU') : '—'}</span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-icon"></span>
-                        <span class="detail-label">Дата регистрации:</span>
-                        <span class="detail-value">${new Date(user.created_at).toLocaleDateString('ru-RU')}</span>
-                    </div>
-                    <div class="detail-item">
-                        <span class="detail-icon"></span>
-                        <span class="detail-label">Последний вход:</span>
-                        <span class="detail-value">${user.last_seen_at ? new Date(user.last_seen_at).toLocaleString('ru-RU') : '—'}</span>
-                    </div>
+                    <div class="detail-item"><span class="detail-label">ID:</span><span class="detail-value">${escapeHtml(String(user.id ?? '-'))}</span></div>
+                    <div class="detail-item"><span class="detail-label">Логин:</span><span class="detail-value">${escapeHtml(user.username || '-')}</span></div>
+                    <div class="detail-item"><span class="detail-label">Email:</span><span class="detail-value">${escapeHtml(user.email || '-')}</span></div>
+                    <div class="detail-item"><span class="detail-label">Телефон:</span><span class="detail-value">${escapeHtml(user.tel_num || '-')}</span></div>
+                    <div class="detail-item"><span class="detail-label">Дата рождения:</span><span class="detail-value">${user.birthday ? new Date(user.birthday).toLocaleDateString('ru-RU') : '-'}</span></div>
+                    <div class="detail-item"><span class="detail-label">Дата начала работы:</span><span class="detail-value">${user.start_date ? new Date(user.start_date).toLocaleDateString('ru-RU') : '-'}</span></div>
+                    <div class="detail-item"><span class="detail-label">Дата регистрации:</span><span class="detail-value">${user.created_at ? new Date(user.created_at).toLocaleDateString('ru-RU') : '-'}</span></div>
+                    <div class="detail-item"><span class="detail-label">Последний вход:</span><span class="detail-value">${user.last_seen_at ? new Date(user.last_seen_at).toLocaleString('ru-RU') : '-'}</span></div>
+                    <div class="detail-item"><span class="detail-label">Статус:</span><span class="detail-value">${user.status === 'active' ? 'Активен' : (escapeHtml(user.status || '-') || '-')}</span></div>
                 </div>
             </div>
             
-            <!-- СТАТИСТИКА АКТИВНОСТИ -->
-            <div class="dashboard-card stat-dashcard">
-                <div class="card-body">
-                    <div class="stat-blocks">
-                        <!-- Прогресс-блок -->
-                        <div class="stat-block stat-block-progress">
-                            <div class="stat-block-icon"><img src="../materials/icons8-статистика-96.png" alt="" style="width: 40px;"></div>
-                            <div class="stat-block-content">
-                                <span class="stat-block-label">Прогресс месяца</span>
-                                <div class="stat-block-bar">
-                                    <div class="stat-block-bar-fill" id="monthProgressBar" style="width: 0%;"></div>
-                                </div>
-                                <span class="stat-block-value" id="monthProgressValue">0%</span>
-                            </div>
-                        </div>
-
-                        <!-- Сетка показателей -->
-                        <div class="stat-grid">
-                            <div class="stat-item stat-item-tasks">
-                                <div class="stat-item-icon"> <img src="../materials/icons8-задача-90.png" alt="" style="width: 20px;"></div>
-                                <div class="stat-item-info">
-                                    <span class="stat-value" id="statsTasks">0</span>
-                                    <span class="stat-label">Задач в работе</span>
-                                </div>
-                            </div>
-                            <div class="stat-item stat-item-completed">
-                                <div class="stat-item-icon"><img src="../materials/icons8-галочка-96.png" alt="" style="width: 20px;"></div>
-                                <div class="stat-item-info">
-                                    <span class="stat-value" id="statsCompleted">0</span>
-                                    <span class="stat-label">Выполнено</span>
-                                </div>
-                            </div>
-                            <div class="stat-item stat-item-docs">
-                                <div class="stat-item-icon"><img src="../materials/icons8-документ-100.png" alt="" style="width: 20px;"></div>
-                                <div class="stat-item-info">
-                                    <span class="stat-value" id="statsDocs">0</span>
-                                    <span class="stat-label">Документов</span>
-                                </div>
-                            </div>
-                            <div class="stat-item stat-item-processes">
-                                <div class="stat-item-icon"><img src="../materials/icons8-процесс-96.png" alt="" style="width: 20px;"></div>
-                                <div class="stat-item-info">
-                                    <span class="stat-value" id="statsProcesses">0</span>
-                                    <span class="stat-label">Процессов</span>
-                                </div>
-                            </div>
-                            <div class="stat-item stat-item-chats">
-                                <div class="stat-item-icon"><img src="../materials/icons8-чат-100.png" alt="" style="width: 20px;"></div>
-                                <div class="stat-item-info">
-                                    <span class="stat-value" id="statsChats">0</span>
-                                    <span class="stat-label">Чатов</span>
-                                </div>
-                            </div>
-                            <div class="stat-item stat-item-unread">
-                                <div class="stat-item-icon"><img src="../materials/icons8-уведомление-100.png" alt="" style="width: 20px;"></div>
-                                <div class="stat-item-info">
-                                    <span class="stat-value" id="statsUnread">0</span>
-                                    <span class="stat-label">Непрочитанных</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- ИСТОРИЯ ДЕЙСТВИЙ -->
+            <!-- История действий -->
             <div class="user-history-section">
                 <div class="section-header">
-                    <h3><img src="../materials/icons8-история-96.png" class="ui-icon ui-icon-inline" alt=""> История действий</h3>
-                    <span class="history-count" id="userHistoryCount">Загрузка…</span>
+                    <h3><img src="../materials/icons8-журнал-96.png" class="ui-icon ui-icon-inline" alt=""> История действий</h3>
+                    <span class="history-count" id="userHistoryCount">Загрузка...</span>
                 </div>
                 <div class="history-timeline" id="userHistoryTimeline">
                     <div style="text-align: center; padding: 20px;">Загрузка истории...</div>
@@ -993,7 +899,6 @@ let isLoadingHistory = false;
             </div>
         `;
         
-        // Теперь загружаем историю (элемент уже существует)
         await loadUserHistory(userId, 1);
         
     } catch (error) {
@@ -2029,6 +1934,14 @@ function escapeHtml(text) {
         .replace(/'/g, '&#39;');
 }
 
+function safeAssetUrl(url, fallback = '../materials/avatar_for_profile.png') {
+    if (url === null || url === undefined) return fallback;
+    const value = String(url).trim();
+    if (!value) return fallback;
+    if (/^(https?:\/\/|\/|\.\/|\.\.\/|data:|blob:)/i.test(value)) return value;
+    return fallback;
+}
+
 // Обновление роли пользователя
  async function updateUserRole(userId, roleId) {
     try {
@@ -2325,7 +2238,7 @@ function getRoleIcon(roleName) {
     if (name.includes('админ')) return '';
     if (name.includes('менеджер')) return '';
     if (name.includes('пользователь')) return '';
-    return '⭐';
+    return '';
 }
 
 // Описание роли
@@ -4162,7 +4075,7 @@ function initSettingsButtons() {
     const container = document.getElementById('logsContainer');
     const filter = document.getElementById('logFilter')?.value || 'all';
     
-    container.innerHTML = '<div class="empty-logs"><div class="empty-icon">⏳</div><p>Загрузка...</p></div>';
+    container.innerHTML = '<div class="empty-logs"><div class="empty-icon"><img src="../materials/icons8-время-96.png" class="ui-icon ui-icon-lg" alt=""></div><p>Загрузка...</p></div>';
     
     try {
         const token = localStorage.getItem('token');
@@ -4251,7 +4164,7 @@ function exportLogs() {
             <div class="modal-body">
                 <div id="statsContainer" style="min-height: 300px;">
                     <div style="text-align: center; padding: 40px;">
-                        <div class="empty-icon">⏳</div>
+                        <div class="empty-icon"><img src="../materials/icons8-время-96.png" class="ui-icon ui-icon-lg" alt=""></div>
                         <p>Загрузка статистики...</p>
                     </div>
                 </div>
@@ -4273,7 +4186,7 @@ function exportLogs() {
  async function loadStats() {
     const container = document.getElementById('statsContainer');
     
-    container.innerHTML = '<div style="text-align: center; padding: 40px;"><div class="empty-icon">⏳</div><p>Загрузка статистики...</p></div>';
+    container.innerHTML = '<div style="text-align: center; padding: 40px;"><div class="empty-icon"><img src="../materials/icons8-время-96.png" class="ui-icon ui-icon-lg" alt=""></div><p>Загрузка статистики...</p></div>';
     
     try {
         const token = localStorage.getItem('token');
@@ -4960,7 +4873,7 @@ function previewNotification() {
                 <div class="notification-preview-title">${escapeHtml(title)}</div>
                 <div class="notification-preview-text">${escapeHtml(content)}</div>
                 <div class="notification-preview-meta">
-                    ${categoryLabel} • ${getPriorityLabel(priority)}
+                    ${categoryLabel} · ${getPriorityLabel(priority)}
                 </div>
             </div>
         </div>
@@ -5433,7 +5346,7 @@ function moderationReportActions(r) {
         buttons.push(`<button class="buttonbase btn-small" onclick="moderationResolveReport(${r.id}, 'reviewed')">Рассмотреть</button>`);
     }
     if (r.status !== 'resolved') {
-        buttons.push(`<button class="buttonbase btn-small" style="background:#16a34a;color:#fff;" onclick="moderationResolveReport(${r.id}, 'resolved')">Подтвердить</button>`);
+        buttons.push(`<button class="buttonbase btn-small" style="background:#16a34a;color:var(--c_on_accent);" onclick="moderationResolveReport(${r.id}, 'resolved')">Подтвердить</button>`);
     }
     if (r.status !== 'dismissed') {
         buttons.push(`<button class="buttonbase btn-small" onclick="moderationResolveReport(${r.id}, 'dismissed')">Отклонить</button>`);
@@ -5471,7 +5384,7 @@ function renderModerationReports() {
             <td style="white-space:nowrap;">
                 <button class="buttonbase btn-small" onclick="openModerationChat(${r.chat_id}, ${r.id})">Чат</button>
                 ${canManage ? `<button class="buttonbase btn-small" onclick="moderationWarn(${r.reported_user_id}, ${r.message_id}, ${r.id})">Предупр.</button>` : ''}
-                ${canManage && !r.message_deleted ? `<button class="buttonbase btn-small" style="background:#dc3545;color:#fff;" onclick="moderationDeleteMessage(${r.message_id}, ${r.id})">Удалить</button>` : ''}
+                ${canManage && !r.message_deleted ? `<button class="buttonbase btn-small" style="background:#dc3545;color:var(--c_on_accent);" onclick="moderationDeleteMessage(${r.message_id}, ${r.id})">Удалить</button>` : ''}
                 ${canManage ? moderationReportActions(r) : ''}
             </td></tr>`;
     }).join('');
@@ -5499,8 +5412,8 @@ function renderModerationReports() {
             const background = deleted ? 'rgba(220,53,69,.06)' : isReported ? 'var(--ui-accent-soft, rgba(81,148,255,.12))' : 'var(--c_surf)';
             return `<div id="moderation-msg-${m.id}" style="padding:10px 12px;border:1px solid ${borderColor};border-radius:10px;background:${background};${isReported ? 'box-shadow:0 0 0 2px var(--ui-accent-soft, rgba(81,148,255,.12));' : ''}">
                 <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--c_surf_txt);margin-bottom:4px;">
-                    <span><strong style="color:var(--c_bg_txt);">${author}</strong> · ${date}${isReported ? ' <span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--ui-accent, var(--c_acc, #5194ff));color:#fff;font-size:11px;font-weight:600;">Жалоба</span>' : ''}</span>
-                    ${canManage && !deleted ? `<span style="display:flex;gap:6px;"><button class="buttonbase btn-small" onclick="moderationWarn(${m.user_id}, ${m.id}, ${reportId || 'null'})">Предупр.</button><button class="buttonbase btn-small" style="background:#dc3545;color:#fff;" onclick="moderationDeleteMessage(${m.id}, ${reportId || 'null'})">Удалить</button></span>` : deleted ? '<span style="color:#dc3545;">Удалено</span>' : ''}
+                    <span><strong style="color:var(--c_bg_txt);">${author}</strong> · ${date}${isReported ? ' <span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--ui-accent, var(--c_acc, #5194ff));color:var(--c_on_accent);font-size:11px;font-weight:600;">Жалоба</span>' : ''}</span>
+                    ${canManage && !deleted ? `<span style="display:flex;gap:6px;"><button class="buttonbase btn-small" onclick="moderationWarn(${m.user_id}, ${m.id}, ${reportId || 'null'})">Предупр.</button><button class="buttonbase btn-small" style="background:#dc3545;color:var(--c_on_accent);" onclick="moderationDeleteMessage(${m.id}, ${reportId || 'null'})">Удалить</button></span>` : deleted ? '<span style="color:#dc3545;">Удалено</span>' : ''}
                 </div>
                 <div style="white-space:pre-wrap;${deleted ? 'font-style:italic;opacity:.8;' : ''}">${escapeHtml(m.content || '')}</div>
             </div>`;

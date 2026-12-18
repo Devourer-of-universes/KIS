@@ -153,7 +153,7 @@ body {
     background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%);
     border: 1px solid rgba(255, 255, 255, 0.1);
     box-shadow: var(--shadow-xl), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
-    color: #ffffff;
+    color: var(--c_on_accent, #f8fafc);
 }
 
 /* Светящиеся пятна */
@@ -292,7 +292,7 @@ body {
 }
 
 [data-theme="dark"] .banner-logo span {
-    color: #ffffff;
+    color: var(--c_on_accent, #f8fafc);
 }
 
 /* Центральная часть — Карусель */
@@ -388,7 +388,7 @@ body {
 }
 
 [data-theme="dark"] .banner-tagline {
-    background: linear-gradient(to right, #ffffff, #a5b4fc);
+    background: linear-gradient(to right, var(--c_on_accent, #f8fafc), #a5b4fc);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -516,7 +516,7 @@ body {
     font-size: 15px;
     font-weight: 600;
     background: var(--c_acc);
-    color: white;
+    color: var(--c_on_accent, #f8fafc);
     border: none;
     border-radius: var(--border-radius-md);
     cursor: pointer;

@@ -171,7 +171,7 @@
 }
 
 .crumb:hover { background: var(--c_acchalf); color: var(--c_acc); }
-.crumb.active { background: var(--c_acc); color: white; }
+.crumb.active { background: var(--c_acc); color: var(--c_on_accent); }
 
 .files-toolbar {
     display: flex;

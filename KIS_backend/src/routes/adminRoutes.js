@@ -55,7 +55,7 @@ router.get('/users', authMiddleware, adminPanelAccess, checkPermission('users', 
                    u.email, u.tel_num, u.status, u.created_at, u.last_seen_at,
                    u.is_super_admin,
                    r.name as role_name, r.id as role_id,
-                   p.name as post_name, d.name as department_name
+                   p.name as post_name, p.id as post_id, d.name as department_name, d.id as department_id
             FROM users u
             LEFT JOIN roles r ON u.role_id = r.id
             LEFT JOIN posts p ON u.post_id = p.id
@@ -129,7 +129,7 @@ router.get('/users/:id', authMiddleware, async (req, res) => {
         const result = await query(
             `SELECT u.id, u.username, u.surname, u.name, u.patronymic, 
                     u.email, u.tel_num, u.status, u.created_at, u.birthday,
-                    u.start_date, u.is_super_admin,
+                    u.start_date, u.last_seen_at, u.avatar_uri, u.is_super_admin,
                     r.name as role_name, r.id as role_id,
                     p.name as post_name, d.name as department_name
              FROM users u
@@ -1430,7 +1430,7 @@ router.post('/backup/create', authMiddleware, adminMiddleware, async (req, res) 
             [backupFilename, backupPath, fileSize, userId]
         );
         
-        console.log(`✅ Backup created: ${backupFilename} (${formatFileSize(fileSize)})`);
+        console.log(`[OK] Backup created: ${backupFilename} (${formatFileSize(fileSize)})`);
         
         res.json({ 
             success: true, 
@@ -1560,7 +1560,7 @@ router.post('/backup/restore/:id', authMiddleware, adminMiddleware, async (req, 
         const dbPort = process.env.DB_PORT || 5432;
 
         // 2. Восстанавливаем через psql с флагом --clean
-        console.log('🔄 Restoring backup...');
+        console.log('[INFO] Restoring backup...');
         const restoreArgs = [
             '-h', dbHost, '-p', String(dbPort), '-U', dbUser, '-d', dbName,
             '-f', backup.filepath
@@ -1573,7 +1573,7 @@ router.post('/backup/restore/:id', authMiddleware, adminMiddleware, async (req, 
             console.error('Restore stderr:', stderr);
         }
         
-        console.log('✅ Database restored from backup');
+        console.log('[OK] Database restored from backup');
         
         // 3. Очищаем старые сессии
         await query(`TRUNCATE sessions CASCADE`);

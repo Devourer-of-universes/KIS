@@ -155,7 +155,7 @@ function renderDeptHeader(info) {
     if (dept.manager_position) sub.push(escapeHtml(dept.manager_position));
     sub.push((info.employee_count || 0) + ' ' + pluralEmployees(info.employee_count || 0));
     if (dept.description) sub.push(escapeHtml(dept.description));
-    document.getElementById('deptPageSubtitle').innerHTML = sub.join(' • ');
+    document.getElementById('deptPageSubtitle').innerHTML = sub.join(' · ');
 }
 
 function pluralEmployees(n) {
@@ -231,7 +231,7 @@ function renderDeptEmployees(info) {
             ? `<img src="${avatar}" alt="" class="dept-card-avatar-img" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="dept-card-avatar-fallback" style="display:none">${escapeHtml(initials)}</div>`
             : `<div class="dept-card-avatar-fallback">${escapeHtml(initials)}</div>`;
 
-        const contactLine = [emp.email, emp.tel_num].filter(Boolean).map(v => escapeHtml(v)).join('<span class="dept-card-contact-sep">•</span>');
+        const contactLine = [emp.email, emp.tel_num].filter(Boolean).map(v => escapeHtml(v)).join('<span class="dept-card-contact-sep" aria-hidden="true">·</span>');
 
         return `
         <article class="dept-card" ${uid ? `data-profile-user-id="${uid}" role="button" tabindex="0" title="Открыть профиль"` : ''}>

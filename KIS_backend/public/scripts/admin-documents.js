@@ -2001,7 +2001,7 @@ async function handleTemplateFileSelect(e) {
     const detectedDiv = document.getElementById('detectedPlaceholders');
     const detectedList = document.getElementById('detectedPlaceholdersList');
     if (detectedDiv) detectedDiv.style.display = 'block';
-    if (detectedList) detectedList.innerHTML = '<span style="color: var(--c_surf_txt);">⏳ Парсинг .docx...</span>';
+    if (detectedList) detectedList.innerHTML = '<span style="color: var(--c_surf_txt);">Парсинг .docx...</span>';
     
     try {
         const formData = new FormData();

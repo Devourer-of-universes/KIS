@@ -3,7 +3,7 @@
 :root {
     --c_bg: #f5f7fb;
     --c_bg_txt: #1a1a2e;
-    --c_surf: #ffffff;
+    --c_surf: #fdfefe;
     --c_surf_txt: #6c757d;
     --c_acc: #5194ff;
     --c_acchalf: rgba(81, 148, 255, 0.5);
@@ -628,7 +628,7 @@ body {
     font-size: 16px;
     font-weight: 600;
     background: var(--c_acc);
-    color: white;
+    color: var(--c_on_accent, #f8fafc);
     border: none;
     border-radius: var(--border-radius-sm);
     cursor: pointer;
@@ -750,7 +750,7 @@ body {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    color: white;
+    color: var(--c_on_accent, #f8fafc);
     box-shadow: var(--shadow-xl);
     position: relative;
     overflow: hidden;

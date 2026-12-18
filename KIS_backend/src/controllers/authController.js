@@ -53,7 +53,7 @@ const register = async (req, res) => {
             { expiresIn: '30d' }
         );
 
-        console.log('✅ User registered:', user.username);
+        console.log('[OK] User registered:', user.username);
 
         res.status(201).json({
             success: true,
@@ -62,7 +62,7 @@ const register = async (req, res) => {
         });
 
     } catch (error) {
-        console.error('❌ Registration error:', error);
+        console.error('[ERROR] Registration error:', error);
         res.status(500).json({ error: 'Ошибка при регистрации: ' + error.message });
     }
 };
@@ -131,7 +131,7 @@ const login = async (req, res) => {
         // Убираем пароль из ответа
         delete foundUser.password_hash;
 
-        console.log('✅ User logged in:', foundUser.username);
+        console.log('[OK] User logged in:', foundUser.username);
 
         res.json({
             success: true,
@@ -140,7 +140,7 @@ const login = async (req, res) => {
         });
 
     } catch (error) {
-        console.error('❌ Login error:', error);
+        console.error('[ERROR] Login error:', error);
         res.status(500).json({ error: 'Ошибка при входе: ' + error.message });
     }
 };
@@ -173,7 +173,7 @@ const getMe = async (req, res) => {
 
         res.json({ user: result.rows[0] });
     } catch (error) {
-        console.error('❌ GetMe error:', error);
+        console.error('[ERROR] GetMe error:', error);
         res.status(401).json({ error: 'Неверный токен' });
     }
 };
@@ -194,7 +194,7 @@ const logout = async (req, res) => {
         );
         res.json({ success: true, message: 'Выход выполнен' });
     } catch (error) {
-        console.error('❌ Logout error:', error);
+        console.error('[ERROR] Logout error:', error);
         res.status(500).json({ error: 'Ошибка при выходе' });
     }
 };

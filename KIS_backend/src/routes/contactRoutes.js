@@ -15,13 +15,13 @@ router.get('/contacts', authMiddleware, async (req, res) => {
                     (EXTRACT(EPOCH FROM (NOW() - u.last_seen_at)) / 60) < 5 as is_online
              FROM contacts c
              JOIN users u ON c.contact_id = u.id
-             WHERE c.user_id = $1 AND c.status = 'accepted'${hideSuperAdminSql('u', req)}
+             WHERE c.user_id = $1 AND c.status = 'accepted' AND u.deleted_at IS NULL${hideSuperAdminSql('u', req)}
              UNION
              SELECT u.id, u.surname, u.name, u.patronymic, u.avatar_uri, u.status as user_status,
                     (EXTRACT(EPOCH FROM (NOW() - u.last_seen_at)) / 60) < 5 as is_online
              FROM contacts c
              JOIN users u ON c.user_id = u.id
-             WHERE c.contact_id = $1 AND c.status = 'accepted'${hideSuperAdminSql('u', req)}`,
+             WHERE c.contact_id = $1 AND c.status = 'accepted' AND u.deleted_at IS NULL${hideSuperAdminSql('u', req)}`,
             [req.userId]
         );
 
@@ -30,7 +30,7 @@ router.get('/contacts', authMiddleware, async (req, res) => {
             `SELECT u.id, u.surname, u.name, u.patronymic, u.avatar_uri, c.created_at
              FROM contacts c
              JOIN users u ON c.user_id = u.id
-             WHERE c.contact_id = $1 AND c.status = 'pending'${hideSuperAdminSql('u', req)}`,
+             WHERE c.contact_id = $1 AND c.status = 'pending' AND u.deleted_at IS NULL${hideSuperAdminSql('u', req)}`,
             [req.userId]
         );
 
@@ -39,7 +39,7 @@ router.get('/contacts', authMiddleware, async (req, res) => {
             `SELECT u.id, u.surname, u.name, u.patronymic, u.avatar_uri, c.created_at
              FROM contacts c
              JOIN users u ON c.contact_id = u.id
-             WHERE c.user_id = $1 AND c.status = 'pending'${hideSuperAdminSql('u', req)}`,
+             WHERE c.user_id = $1 AND c.status = 'pending' AND u.deleted_at IS NULL${hideSuperAdminSql('u', req)}`,
             [req.userId]
         );
 

@@ -660,7 +660,7 @@ function debouncedRefreshPreview() {
         return;
     }
     
-    container.innerHTML = '<div class="doc-preview-loading">⏳ Обновление...</div>';
+    container.innerHTML = '<div class="doc-preview-loading">Обновление...</div>';
     
     try {
         const token = localStorage.getItem('token');

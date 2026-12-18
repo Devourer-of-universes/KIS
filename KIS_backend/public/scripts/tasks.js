@@ -288,7 +288,7 @@ function renderTaskFull(task) {
 function updateStatusBadgeFull(status) {
     const badge = document.getElementById('taskStatusBadgeFull');
     const statusMap = {
-        pending: { label: '⏳ Ожидает', class: 'status-pending' },
+        pending: { label: 'Ожидает', class: 'status-pending' },
         in_progress: { label: 'В работе', class: 'status-in_progress' },
         completed: { label: 'Выполнена', class: 'status-completed' },
         cancelled: { label: 'Отменена', class: 'status-cancelled' }
@@ -3071,7 +3071,7 @@ function renderTemplatePreview() {
                 </div>
             </div>
             <div class="preview-footer">
-                <span class="preview-powered">Google Forms • Предпросмотр</span>
+                <span class="preview-powered">Предпросмотр формы</span>
             </div>
         </div>
     `;
@@ -6337,27 +6337,36 @@ function renderViewCustomFields(task) {
 function renderViewComments(comments) {
     const container = document.getElementById('taskViewCommentsList');
     const countEl = document.getElementById('taskViewCommentsCount');
-    
-    if (!comments || comments.length === 0) {
-        container.innerHTML = '<div class="task-empty">Нет комментариев</div>';
-        if (countEl) countEl.textContent = '0';
+    if (!container) return;
+
+    const list = Array.isArray(comments) ? comments : [];
+    if (countEl) countEl.textContent = String(list.length);
+
+    if (list.length === 0) {
+        container.innerHTML = '<div class="task-view-comments-empty">Нет комментариев</div>';
         return;
     }
-    
-    if (countEl) countEl.textContent = comments.length;
-    
-    container.innerHTML = comments.map(c => `
-        <div class="task-comment">
+
+    const currentUserId = Number(window.currentUser?.id || 0);
+    container.innerHTML = list.map(c => {
+        const isOwn = currentUserId && Number(c.user_id) === currentUserId;
+        const author = escapeHtml(c.user_name || 'Пользователь');
+        const time = c.created_at ? new Date(c.created_at).toLocaleString('ru-RU') : '';
+        const text = escapeHtml(c.content || '');
+        return `
+        <div class="task-view-comment ${isOwn ? 'is-own' : ''}">
             <div class="comment-meta">
-                <span class="comment-author">${escapeHtml(c.user_name || 'Пользователь')}</span>
-                <span>${c.created_at ? new Date(c.created_at).toLocaleString('ru-RU') : ''}</span>
+                <span class="comment-author">${isOwn ? 'Вы' : author}</span>
+                <span>${time}</span>
             </div>
-            <div class="comment-text">${escapeHtml(c.content)}</div>
-        </div>
-    `).join('');
+            <div class="comment-text">${text}</div>
+        </div>`;
+    }).join('');
+
+    container.scrollTop = container.scrollHeight;
 }
 
- async function addViewComment(taskId) {
+async function addViewComment(taskId) {
     const content = document.getElementById('taskViewNewComment').value.trim();
     if (!content) {
         showToast('Введите текст комментария', 'error');

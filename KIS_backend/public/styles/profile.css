@@ -787,7 +787,7 @@
 }
 
 .theme-preview.light {
-    background: linear-gradient(135deg, #f4f6f8, #ffffff);
+    background: linear-gradient(135deg, var(--c_bg), var(--c_surf));
 }
 
 .theme-preview.dark {

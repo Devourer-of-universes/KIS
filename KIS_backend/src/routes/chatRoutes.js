@@ -285,11 +285,11 @@ const createChat = async (req, res) => {
             }
         }
         
-        console.log('✅ Chat created with ID:', chatId);
+        console.log('[OK] Chat created with ID:', chatId);
         res.status(201).json({ success: true, chatId });
         
     } catch (error) {
-        console.error('❌ Create chat error:', error);
+        console.error('[ERROR] Create chat error:', error);
         console.error('Error details:', error.stack);
         res.status(500).json({ error: 'Внутренняя ошибка сервера' });
     }
@@ -527,8 +527,8 @@ router.post('/:chatId/upload', authMiddleware, upload.single('file'), async (req
         
         // Создаём сообщение
         const content = fileType === 'image' 
-            ? `📷 Изображение\n/uploads/chat-files/${file.filename}` 
-            : `📎 ${originalName}\n/uploads/chat-files/${file.filename}`;
+            ? `[IMAGE] Изображение\n/uploads/chat-files/${file.filename}` 
+            : `[FILE] ${originalName}\n/uploads/chat-files/${file.filename}`;
         
         const result = await query(
             `INSERT INTO messages (chat_id, user_id, content) VALUES ($1, $2, $3) RETURNING id`,
@@ -674,7 +674,7 @@ const editMessage = async (req, res) => {
     }
 };
 const deleteMessage = async (req, res) => {
-    console.log('🗑️ Delete message request for ID:', req.params.id);
+    console.log('[DELETE] Delete message request for ID:', req.params.id);
     
     try {
         const { id } = req.params;
@@ -702,7 +702,7 @@ const deleteMessage = async (req, res) => {
             [id]
         );
         
-        console.log(`📎 Found ${attachments.rows.length} attachments to delete`);
+        console.log(`[FILE] Found ${attachments.rows.length} attachments to delete`);
         
         // 4. Удаляем файлы с диска
         const fs = require('fs');
@@ -712,16 +712,16 @@ const deleteMessage = async (req, res) => {
             const filePath = path.join(__dirname, '../../', att.file_uri);
             if (fs.existsSync(filePath)) {
                 fs.unlinkSync(filePath);
-                console.log(`✅ Deleted file: ${filePath}`);
+                console.log(`[OK] Deleted file: ${filePath}`);
             } else {
-                console.log(`⚠️ File not found: ${filePath}`);
+                console.log(`[WARN] File not found: ${filePath}`);
             }
         }
         
         // 5. Удаляем записи о вложениях из БД
         if (attachments.rows.length > 0) {
             await query(`DELETE FROM message_attachments WHERE message_id = $1`, [id]);
-            console.log(`✅ Deleted ${attachments.rows.length} attachment records from DB`);
+            console.log(`[OK] Deleted ${attachments.rows.length} attachment records from DB`);
         }
         
         // 6. Помечаем сообщение как удалённое
@@ -741,7 +741,7 @@ const deleteMessage = async (req, res) => {
             [lastMessage.rows[0]?.created_at || new Date(), message.chat_id]
         );
         
-        console.log('✅ Message deleted successfully');
+        console.log('[OK] Message deleted successfully');
         
         res.json({ success: true });
         

@@ -63,7 +63,7 @@ router.get('/tasks', authMiddleware, async (req, res) => {
 router.get('/task/userscard', authMiddleware, async (req, res) => {
     try {
         const { ids } = req.query;
-        console.log('🔍 Task users request, ids:', ids);
+        console.log('[DEBUG] Task users request, ids:', ids);
         
         if (!ids) {
             return res.json({ users: [] });

@@ -201,7 +201,7 @@ function renderDocViewStatus(status) {
     
     const statusMap = {
         'draft':       { label: 'Черновик',            cls: 'draft' },
-        'on_approval': { label: '⏳ На согласовании',     cls: 'on_approval' },
+        'on_approval': { label: 'На согласовании',     cls: 'on_approval' },
         'revision':    { label: 'На доработке',        cls: 'revision' },
         'approved':    { label: 'Согласован',          cls: 'approved' },
         'signed':      { label: 'Подписан',            cls: 'signed' },
@@ -416,11 +416,11 @@ function renderDocViewRoute(route) {
     
     container.innerHTML = steps.map((step, idx) => {
         const statusIcon = {
-            'pending':   '⏳',
-            'approved':  '✓',
+            'pending':   '—',
+            'approved':  'OK',
             'rejected':  '✗',
             'cancelled': '—'
-        }[step.status] || '⏳';
+        }[step.status] || '—';
         
         const isCurrent = idx === currentPendingIdx;
         const isMyCurrent = isCurrent && step.user_id === currentUserId;
@@ -721,7 +721,7 @@ function submitDocumentForApproval(docId) {
         document.getElementById('confirmRegisterDocBtn').onclick =  async () => {
             const btn = document.getElementById('confirmRegisterDocBtn');
             btn.disabled = true;
-            btn.textContent = '⏳...';
+            btn.textContent = '...';
             
             try {
                 const resp = await fetch(`/api/documents/${docId}/register`, {
@@ -799,7 +799,7 @@ function closeRegisterDocModal() {
         return;
     }
     
-    container.innerHTML = '<div class="doc-preview-loading">⏳ Обновление...</div>';
+    container.innerHTML = '<div class="doc-preview-loading">Обновление...</div>';
     
     // Пока используем preview-with-data на уровне документа (уже есть)
     try {
@@ -1363,7 +1363,7 @@ function closeSubmitApprovalModal() {
     const btn = document.getElementById('confirmSubmitApprovalBtn');
     if (btn) {
         btn.disabled = true;
-        btn.textContent = '⏳ Отправка...';
+        btn.textContent = 'Отправка...';
     }
     
     try {
@@ -1722,7 +1722,7 @@ function closeApproveModal() {
 
  async function doApprove(docId, comment) {
     const btn = document.getElementById('confirmApproveBtn');
-    if (btn) { btn.disabled = true; btn.textContent = '⏳...'; }
+    if (btn) { btn.disabled = true; btn.textContent = '...'; }
     
     try {
         const token = localStorage.getItem('token');
@@ -1813,7 +1813,7 @@ function closeRejectModal() {
 
  async function doReject(docId, comment) {
     const btn = document.getElementById('confirmRejectBtn');
-    if (btn) { btn.disabled = true; btn.textContent = '⏳...'; }
+    if (btn) { btn.disabled = true; btn.textContent = '...'; }
     
     try {
         const token = localStorage.getItem('token');

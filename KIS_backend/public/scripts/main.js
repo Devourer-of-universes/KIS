@@ -73,7 +73,7 @@ let uiDialogQueue = Promise.resolve();
             <div class="modal-content user-profile-modal-card" role="dialog" aria-modal="true" aria-label="Профиль пользователя">
                 <div class="modal-header">
                     <h3>Профиль пользователя</h3>
-                    <button type="button" class="modal-close" data-user-profile-close aria-label="Закрыть">&times;</button>
+                    <button type="button" class="modal-close" data-user-profile-close aria-label="Закрыть"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-md" alt="Закрыть"></button>
                 </div>
                 <div class="modal-body user-profile-modal-body">
                     <div class="user-profile-hero">

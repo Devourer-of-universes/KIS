@@ -78,7 +78,7 @@ class ChatManager {
             console.error('Failed to load messages:', error);
             const messagesContainer = document.getElementById('messagesContainer');
             if (messagesContainer) {
-                messagesContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: red;">❌ Ошибка загрузки сообщений</div>';
+                messagesContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: var(--c_error);">Ошибка загрузки сообщений</div>';
             }
         }
     }
@@ -154,7 +154,7 @@ class ChatManager {
     initWebSocket() {
         const token = localStorage.getItem('token');
         if (!token) {
-            console.warn('❌ No token, WebSocket not initialized');
+            console.warn('[WS] No token, WebSocket not initialized');
             return;
         }
         
@@ -168,12 +168,12 @@ class ChatManager {
         try {
             this.ws = new WebSocket(wsUrl, ['bearer', token]);
         } catch (error) {
-            console.error('❌ WebSocket constructor error:', error);
+            console.error('[WS] constructor error:', error);
             return;
         }
         
         this.ws.onopen = () => {
-            console.log('✅ WebSocket connected');
+            console.log('[WS] connected');
             
             // Отправляем событие подключения
             this.ws.send(JSON.stringify({
@@ -196,7 +196,7 @@ class ChatManager {
         };
         
         this.ws.onerror = (error) => {
-            console.error('❌ WebSocket error:', error);
+            console.error('[WS] error:', error);
         };
         
         this.ws.onclose = (event) => {
@@ -204,7 +204,7 @@ class ChatManager {
             // Попытка переподключения через 3 секунды
             setTimeout(() => {
                 if (!this.ws || this.ws.readyState === WebSocket.CLOSED) {
-                    console.log('🔄 Reconnecting WebSocket...');
+                    console.log('[WS] Reconnecting...');
                     this.initWebSocket();
                 }
             }, 3000);
@@ -323,10 +323,10 @@ class ChatManager {
                 break;
                 
             case 'connection-confirmed':
-                console.log('✅ WebSocket connection confirmed for user:', data.userId);
+                console.log('[WS] connection confirmed for user:', data.userId);
                 break;
             case 'joined-chats':
-                console.log('✅ Joined chats:', data.chatIds);
+                console.log('[WS] Joined chats:', data.chatIds);
                 break;    
             case 'error':
                 console.error('WebSocket error from server:', data.message);
@@ -448,7 +448,7 @@ class ChatManager {
                     <img src="../materials/icons8-избранное-96.png" 
                          alt="Избранное" 
                          style="width:100%;height:100%;object-fit:cover;"
-                         onerror="this.style.display='none'; this.parentElement.innerHTML='<div style=\'width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:var(--c_acc);color:white;font-size:24px;\'>📌</div>';">
+                         onerror="this.style.display='none'; this.parentElement.innerHTML='<div style=\'width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:var(--c_acc);color:var(--c_on_accent);font-size:24px;\'><img src=\"../materials/icons8-закладка-лента-120.png\" style=\"width:24px;height:24px;filter:brightness(0) invert(1);\" alt=\"\"></div>';">
                 `;
                 displayName = 'Избранное';
             } else if (chat.is_group) {
@@ -497,9 +497,9 @@ class ChatManager {
     }
     getLastMessageText(message) {
         if (!message) return 'Нет сообщений';
-        if (message.attachments?.length) return '📎 Файл';
-        if (message.content && message.content.startsWith('📷')) return '📷 Фото';
-        if (message.content && message.content.startsWith('📎')) return '📎 Файл';
+        if (message.attachments?.length) return 'Файл';
+        if (message.content && message.content.startsWith('📷')) return 'Фото';
+        if (message.content && message.content.startsWith('📎')) return 'Файл';
         if (message.content && (message.content.startsWith('[FORWARDED_FROM:') || message.content.startsWith('↪️ Переслано от:'))) {
             try {
                 let data;
@@ -593,8 +593,8 @@ class ChatManager {
             return this.getLastMessageText({ content: message.content });
         }
         const content = String(message.content || '');
-        if (content.startsWith('📎')) return `${content.split('\n')[0]} — файл`;
-        if (content.startsWith('📷')) return '📷 Фото';
+        if (content.startsWith('📎')) return `${content.split('\n')[0].replace('📎 ','')} — файл`;
+        if (content.startsWith('📷')) return 'Фото';
         return content;
     }
 
@@ -718,7 +718,7 @@ class ChatManager {
                         }
                     } else if (origText.startsWith('📎')) {
                         const lines = origText.split('\n');
-                        const fileName = lines[0].replace('📎 ', '');
+                        const fileName = lines[0].replace('📎 ', '').replace('📷 ', '');
                         const fileUrl = lines[1] || '';
                         originalHtml = `
                             <div class="message-file" data-url="${this.escapeHtml(fileUrl)}" data-name="${this.escapeHtml(fileName)}" onclick="chatManager.downloadFileFromElement(this)">
@@ -758,7 +758,7 @@ class ChatManager {
                     contentHtml = `<img src="${this.escapeHtml(imageUrl)}" class="message-image" data-url="${this.escapeHtml(imageUrl)}" onclick="chatManager.openImageViewerFromElement(this)" loading="lazy" alt="Изображение">`;
                 } else if (isFile) {
                     const lines = msg.content.split('\n');
-                    const fileName = lines[0].replace('📎 ', '');
+                    const fileName = lines[0].replace('📎 ', '').replace('📷 ', '');
                     const fileUrl = lines[1] || '';
                     contentHtml = `
                         <div class="message-file" data-url="${this.escapeHtml(fileUrl)}" data-name="${this.escapeHtml(fileName)}" onclick="chatManager.downloadFileFromElement(this)">
@@ -997,7 +997,7 @@ class ChatManager {
                         <div style="font-size: 12px; color: var(--c_surf_txt); margin-bottom: 4px;">Исходное сообщение от ${escapeHtml(message.surname || '')} ${escapeHtml(message.name || '')}:</div>
                         <div style="font-size: 14px; color: var(--c_bg_txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                             ${escapeHtml(message.content.substring(0, 80))}${message.content.length > 80 ? '...' : ''}
-                            ${message.attachments?.length ? ' 📎' : ''}
+                            ${message.attachments?.length ? ' (файл)' : ''}
                         </div>
                     </div>
                     
@@ -1006,7 +1006,7 @@ class ChatManager {
                         <div class="forward-chat-list">
                             ${availableChats.map(chat => {
                                 let name = chat.name || 'Чат';
-                                let avatar = '💬';
+                                let avatar = '';
                                 if (chat.name === 'Избранное') {
                                     name = 'Избранное';
                                     avatar = `<img src="../materials/icons8-избранное-96.png" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">`;
@@ -1408,7 +1408,7 @@ class ChatManager {
             editIndicator.className = 'editing-indicator';
             editIndicator.style.cssText = 'display: none; align-items: center; gap: 10px; padding: 8px 15px; background: var(--c_acchalf); border-radius: 20px; margin-bottom: 10px;';
             editIndicator.innerHTML = `
-                <span>✏️ Редактирование сообщения</span>
+                <span>Редактирование сообщения</span>
                 <button class="cancel-edit-btn" style="background: none; border: none; cursor: pointer; color: #ff6b6b;">✖️ Отмена</button>
             `;
             const chatInputSection = document.querySelector('.chat-input-section');
@@ -2144,7 +2144,7 @@ class ChatManager {
             });
             
             const data = await response.json();
-            console.log('📁 Media data received:', data);
+            console.log('[MEDIA] data received:', data);
             
             // Сохраняем файлы и изображения
             this.files = data.files || [];
@@ -2229,7 +2229,7 @@ class ChatManager {
     // Отрисовка изображений в сайдбаре
 
     renderImages(images) {
-        console.log('🖼️ Rendering images, count:', images.length);
+        console.log('[MEDIA] Rendering images, count:', images.length);
         
         const imagesContainer = document.querySelector('.sidebar-media-group-images');
         if (!imagesContainer) {
@@ -2259,13 +2259,13 @@ class ChatManager {
         imagesContainer.querySelectorAll('.grid-image-item[data-url]').forEach(item => {
             item.addEventListener('click', () => this.openImageViewer(item.dataset.url));
         });
-        console.log('✅ Images rendered');
+        console.log('[MEDIA] Images rendered');
     }
 
     // Отрисовка файлов в сайдбаре
 
     renderFiles(files) {
-        console.log('📄 Rendering files, count:', files.length);
+        console.log('[MEDIA] Rendering files, count:', files.length);
         
         const filesContainer = document.querySelector('.sidebar-media-group-files .media-files');
         if (!filesContainer) {
@@ -2360,7 +2360,7 @@ class ChatManager {
             }
             
             const result = await response.json();
-            console.log('📎 File uploaded:', result);
+            console.log('[MEDIA] File uploaded:', result);
             
             // ← ГЛАВНОЕ: обновляем сообщения и список чатов
             await this.loadMessages(chatId);
@@ -2401,7 +2401,7 @@ class ChatManager {
         container.style.display = 'block';
         list.innerHTML = this.pendingAttachments.map((file, idx) => `
             <div class="pending-attachment">
-                <span>${file.type.startsWith('image/') ? '🖼️' : '📎'} ${this.escapeHtml(file.name)}</span>
+                <span>${this.escapeHtml(file.name)}</span>
                 <button class="remove-attachment" onclick="chatManager.removePendingAttachment(${idx})">✖️</button>
             </div>
         `).join('');
@@ -2526,7 +2526,7 @@ class ChatManager {
         
         let html = `
             <div class="folder-item ${this.currentFolderId === 'all' ? 'active' : ''}" data-folder-id="all" onclick="chatManager.selectFolder('all')">
-                <span class="folder-icon">💬</span>
+                <span class="folder-icon"><img src="../materials/icons8-чат-96.png" class="ui-icon ui-icon-md" alt=""></span>
                 <span class="folder-name">Все чаты</span>
             </div>
         `;
@@ -2534,7 +2534,7 @@ class ChatManager {
         for (const folder of this.folders) {
             html += `
                 <div class="folder-item ${this.currentFolderId === folder.id ? 'active' : ''}" data-folder-id="${folder.id}" onclick="chatManager.selectFolder(${folder.id})">
-                    <span class="folder-icon">📁</span>
+                    <span class="folder-icon"><img src="../materials/icons8-папка-96.png" class="ui-icon ui-icon-md" alt=""></span>
                     <span class="folder-name">${this.escapeHtml(folder.name)}</span>
                 </div>
             `;
@@ -2979,8 +2979,8 @@ class ChatManager {
                             <div style="font-size: 12px; color: var(--c_surf_txt);">Хочет добавить вас</div>
                         </div>
                         <div style="display: flex; gap: 4px;">
-                            <button class="btn-accept" onclick="chatManager.respondContact(${u.id}, 'accept')" title="Принять">✓</button>
-                            <button class="btn-decline" onclick="chatManager.respondContact(${u.id}, 'decline')" title="Отклонить">✕</button>
+                            <button class="btn-accept" onclick="chatManager.respondContact(${u.id}, 'accept')" title="Принять"><img src="../materials/icons8-галочка-96.png" class="ui-icon ui-icon-sm" alt="Принять"></button>
+                            <button class="btn-decline" onclick="chatManager.respondContact(${u.id}, 'decline')" title="Отклонить"><img src="../materials/icons8-отмена-96.png" class="ui-icon ui-icon-sm" alt="Отклонить"></button>
                         </div>
                     </div>
                 `).join('');
@@ -3100,9 +3100,9 @@ class ChatManager {
                 let actionHtml = '';
                 
                 if (acceptedIds.has(user.id)) {
-                    actionHtml = `<span style="color: var(--c_success); font-size: 12px;">✓ В контактах</span>`;
+                    actionHtml = `<span style="color: var(--c_success); font-size: 12px; display:inline-flex; align-items:center; gap:6px;"><img src="../materials/icons8-галочка-96.png" class="ui-icon ui-icon-sm" alt="">В контактах</span>`;
                 } else if (outgoingIds.has(user.id)) {
-                    actionHtml = `<span style="color: var(--c_warning); font-size: 12px;">⏳ Заявка отправлена</span>`;
+                    actionHtml = `<span style="color: var(--c_warning); font-size: 12px; display:inline-flex; align-items:center; gap:6px;"><img src="../materials/icons8-время-96.png" class="ui-icon ui-icon-sm" alt="">Заявка отправлена</span>`;
                 } else if (incomingIds.has(user.id)) {
                     actionHtml = `<button class="btn-accept" onclick="chatManager.respondContact(${user.id}, 'accept')">Принять</button>`;
                 } else {
@@ -3149,7 +3149,7 @@ class ChatManager {
                 throw new Error(err.error);
             }
             
-            btnElement.outerHTML = '<span style="color: var(--c_warning); font-size: 12px;">⏳ Заявка отправлена</span>';
+            btnElement.outerHTML = '<span style="color: var(--c_warning); font-size: 12px; display:inline-flex; align-items:center; gap:6px;"><img src="../materials/icons8-время-96.png" class="ui-icon ui-icon-sm" alt="">Заявка отправлена</span>';
             showToast('Заявка отправлена', 'success');
             
         } catch (e) {

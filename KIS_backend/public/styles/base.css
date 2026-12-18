@@ -334,7 +334,7 @@ table td{
 }
 
 .base-sec-tw-container::before {
-    content: '⏳';
+    content: '';
     color: var(--c_bg_txt);
 }
 
@@ -1239,7 +1239,7 @@ table td{
     left: 60px;
     right: 0;
     bottom: 0;
-    background: white;
+    background: var(--c_surf);
     z-index: 2000;
     margin: 0;
     border-radius: 0;
@@ -1256,7 +1256,7 @@ table td{
     height: 100vh;
     display: flex;
     flex-direction: column;
-    background: white;
+    background: var(--c_surf);
 }
 
 .files-header {
@@ -4284,29 +4284,29 @@ table td{
 /* ========== GOOGLE FORMS СТИЛЬ ДЛЯ ПРЕДПРОСМОТРА ========== */
 .google-form-preview {
     background: var(--c_surf);
-    border: 1px solid var(--c_line);
+    border: 1px solid var(--c_border);
     border-radius: var(--radius-xl);
     box-shadow: var(--shadow-sm);
     overflow: hidden;
 }
 
 .preview-header {
-    background: var(--c_panel);
-    color: var(--c_text);
+    background: var(--c_surf_alt);
+    color: var(--c_bg_txt);
     padding: 16px 20px;
-    border-bottom: 1px solid var(--c_line);
+    border-bottom: 1px solid var(--c_border);
 }
 
 .preview-title {
     font-size: 16px;
     font-weight: 700;
     margin-bottom: 4px;
-    color: var(--c_text);
+    color: var(--c_bg_txt);
 }
 
 .preview-url {
     font-size: 12px;
-    color: var(--c_muted);
+    color: var(--c_surf_txt);
 }
 
 .preview-body {
@@ -4316,7 +4316,7 @@ table td{
 
 .preview-field {
     background: var(--c_surf);
-    border: 1px solid var(--c_line);
+    border: 1px solid var(--c_border);
     border-radius: var(--radius-md);
     padding: 16px 18px;
     margin-bottom: 14px;
@@ -4326,18 +4326,18 @@ table td{
 .preview-field-label {
     font-size: 14px;
     font-weight: 600;
-    color: var(--c_text);
+    color: var(--c_bg_txt);
     margin-bottom: 8px;
 }
 
 .preview-required-star {
-    color: var(--c_err);
+    color: var(--c_error);
     margin-left: 4px;
 }
 
 .preview-field-help {
     font-size: 12px;
-    color: var(--c_muted);
+    color: var(--c_surf_txt);
     margin-bottom: 10px;
 }
 
@@ -4346,13 +4346,13 @@ table td{
 .preview-field-input select {
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid var(--c_line);
+    border: 1px solid var(--c_border);
     border-radius: var(--radius-md);
     font-size: 14px;
     font-family: inherit;
     transition: border-color 0.2s, box-shadow 0.2s;
     background: var(--c_surf);
-    color: var(--c_text);
+    color: var(--c_bg_txt);
     box-sizing: border-box;
 }
 
@@ -4360,8 +4360,8 @@ table td{
 .preview-field-input textarea:focus,
 .preview-field-input select:focus {
     outline: none;
-    border-color: var(--c_accent);
-    box-shadow: 0 0 0 3px var(--c_accent_bg);
+    border-color: var(--c_acc);
+    box-shadow: 0 0 0 3px var(--c_acchalf);
 }
 
 .preview-checkbox {
@@ -4370,14 +4370,14 @@ table td{
     gap: 8px;
     cursor: pointer;
     padding: 6px 0;
-    color: var(--c_text);
+    color: var(--c_bg_txt);
 }
 
 .preview-checkbox input {
     width: 16px;
     height: 16px;
     cursor: pointer;
-    accent-color: var(--c_accent);
+    accent-color: var(--c_acc);
 }
 
 .preview-multiselect {
@@ -4391,13 +4391,13 @@ table td{
     gap: 12px;
     margin-top: 20px;
     padding-top: 16px;
-    border-top: 1px solid var(--c_line);
+    border-top: 1px solid var(--c_border);
 }
 
 .preview-submit-btn {
-    background: var(--c_accent);
-    color: #fff;
-    border: 1px solid var(--c_accent);
+    background: var(--c_acc);
+    color: var(--c_on_accent);
+    border: 1px solid var(--c_acc);
     padding: 10px 20px;
     border-radius: var(--radius-md);
     font-size: 14px;
@@ -4408,34 +4408,34 @@ table td{
 
 .preview-clear-btn {
     background: transparent;
-    border: 1px solid var(--c_line);
+    border: 1px solid var(--c_border);
     padding: 10px 20px;
     border-radius: var(--radius-md);
     font-size: 14px;
     cursor: not-allowed;
     opacity: 0.7;
-    color: var(--c_text);
+    color: var(--c_bg_txt);
 }
 
 .preview-footer {
     padding: 12px 20px;
-    background: var(--c_panel);
-    border-top: 1px solid var(--c_line);
+    background: var(--c_surf_alt);
+    border-top: 1px solid var(--c_border);
     font-size: 12px;
-    color: var(--c_muted);
+    color: var(--c_surf_txt);
     text-align: center;
 }
 
 .builtin-field {
-    background: var(--c_accent_bg);
-    border-left: 3px solid var(--c_accent);
+    background: var(--c_acchalf);
+    border-left: 3px solid var(--c_acc);
 }
 
 .builtin-badge {
     font-size: 10px;
-    background: var(--c_accent_bg);
-    color: var(--c_accent);
-    border: 1px solid var(--c_line);
+    background: var(--c_acchalf);
+    color: var(--c_acc);
+    border: 1px solid var(--c_border);
     padding: 2px 6px;
     border-radius: 999px;
     margin-left: 8px;
@@ -4555,15 +4555,41 @@ table td{
 
 .form-editor-header {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
+    justify-content: flex-start;
+    align-items: flex-start;
     gap: 12px;
-    padding: 16px 20px;
+    padding: 16px 56px 16px 20px;
     background: var(--c_surf);
-    border: 1px solid var(--c_line);
-    border-radius: var(--radius-xl);
+    border: 1px solid var(--c_border);
+    border-radius: 20px;
     margin-bottom: 16px;
     box-shadow: var(--shadow-sm);
+    position: relative;
+}
+.form-editor-header .sec-btn-close {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid var(--c_border);
+    border-radius: 8px;
+    padding: 0;
+    cursor: pointer;
+    margin-left: 8px;
+    flex: 0 0 auto;
+    align-self: center;
+}
+.form-editor-header .sec-btn-close:hover {
+    background: var(--c_surf_alt);
+    border-color: var(--c_border);
+}
+.form-editor-header .sec-btn-close img {
+    width: 14px;
+    height: 14px;
+    display: block;
 }
 
 .form-editor-title-section {
@@ -4577,16 +4603,16 @@ table td{
     margin: 0;
     font-size: 20px;
     font-weight: 700;
-    color: var(--c_text);
+    color: var(--c_bg_txt);
 }
 
 .form-editor-badge {
     padding: 4px 10px;
-    background: var(--c_accent_bg);
-    border: 1px solid var(--c_line);
+    background: var(--c_acchalf);
+    border: 1px solid var(--c_border);
     border-radius: 999px;
     font-size: 12px;
-    color: var(--c_accent);
+    color: var(--c_acc);
     white-space: nowrap;
 }
 
@@ -4595,42 +4621,49 @@ table td{
     gap: 10px;
     align-items: center;
     flex-wrap: wrap;
+    margin-left: auto;
+}
+#base-section-task-create .form-editor-title-section,
+#base-section-task-view .form-editor-title-section {
+    flex: 1;
+    min-width: 0;
 }
 
 .google-form-container {
-    max-width: 980px;
-    margin: 0 auto;
+    width: 100%;
+    max-width: none;
+    margin: 0;
     background: var(--c_surf);
-    border: 1px solid var(--c_line);
-    border-radius: var(--radius-xl);
+    border: 1px solid var(--c_border);
+    border-radius: 20px;
     box-shadow: var(--shadow-sm);
     overflow: hidden;
 }
 
 .google-form-header {
-    background: var(--c_panel);
+    background: var(--c_surf_alt);
     padding: 24px 28px;
     text-align: left;
-    border-bottom: 1px solid var(--c_line);
+    border-bottom: 1px solid var(--c_border);
 }
 
 .google-form-header .form-icon {
     font-size: 28px;
     margin-bottom: 8px;
-    color: var(--c_accent);
+    color: var(--c_acc);
 }
 
 .google-form-header .form-title {
     font-size: 24px;
     font-weight: 700;
-    color: var(--c_text);
+    color: var(--c_bg_txt);
     margin-bottom: 6px;
     line-height: 1.25;
 }
 
 .google-form-header .form-description {
     font-size: 14px;
-    color: var(--c_muted);
+    color: var(--c_surf_txt);
 }
 
 .google-form-body {
@@ -4640,8 +4673,8 @@ table td{
 
 .google-form-field {
     margin-bottom: 20px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--c_line);
+    padding: 0 0 16px 0;
+    border-bottom: 1px solid var(--c_border);
 }
 
 .google-form-field:last-child {
@@ -4653,7 +4686,7 @@ table td{
 .google-form-field .field-label {
     font-size: 14px;
     font-weight: 600;
-    color: var(--c_text);
+    color: var(--c_bg_txt);
     margin-bottom: 8px;
     display: flex;
     align-items: center;
@@ -4662,13 +4695,13 @@ table td{
 }
 
 .google-form-field .required-star {
-    color: var(--c_err);
+    color: var(--c_error);
     font-size: 14px;
 }
 
 .google-form-field .field-help {
     font-size: 12px;
-    color: var(--c_muted);
+    color: var(--c_surf_txt);
     margin-bottom: 10px;
 }
 
@@ -4681,34 +4714,35 @@ table td{
 .google-form-field select {
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid var(--c_line);
+    border: 1px solid var(--c_border_strong, var(--c_border));
     border-radius: var(--radius-md);
     font-size: 14px;
     font-family: inherit;
     transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
     background: var(--c_surf);
-    color: var(--c_text);
+    color: var(--c_bg_txt);
     box-sizing: border-box;
+    box-shadow: inset 0 0 0 1px transparent;
 }
 
 .google-form-field input::placeholder,
 .google-form-field textarea::placeholder {
-    color: var(--c_muted);
+    color: var(--c_surf_txt);
 }
 
 .google-form-field input:focus,
 .google-form-field textarea:focus,
 .google-form-field select:focus {
     outline: none;
-    border-color: var(--c_accent);
-    box-shadow: 0 0 0 3px var(--c_accent_bg);
+    border-color: var(--c_acc);
+    box-shadow: 0 0 0 3px var(--c_acchalf);
 }
 
 .google-form-field input.error,
 .google-form-field textarea.error,
 .google-form-field select.error {
-    border-color: var(--c_err);
-    background: color-mix(in srgb, var(--c_err) 8%, var(--c_surf));
+    border-color: var(--c_error);
+    background: color-mix(in srgb, var(--c_error) 8%, var(--c_surf));
 }
 
 .google-form-field textarea {
@@ -4736,19 +4770,19 @@ table td{
     width: 16px;
     height: 16px;
     cursor: pointer;
-    accent-color: var(--c_accent);
+    accent-color: var(--c_acc);
 }
 
 .google-form-field .checkbox-option label,
 .google-form-field .radio-option label {
     font-size: 14px;
-    color: var(--c_text);
+    color: var(--c_bg_txt);
     cursor: pointer;
 }
 
 /* Выбор пользователей */
 .google-form-field .users-selector {
-    border: 1px solid var(--c_line);
+    border: 1px solid var(--c_border);
     border-radius: var(--radius-md);
     overflow: hidden;
     background: var(--c_surf);
@@ -4759,9 +4793,9 @@ table td{
     justify-content: space-between;
     align-items: center;
     padding: 10px 12px;
-    background: var(--c_panel);
-    border-bottom: 1px solid var(--c_line);
-    color: var(--c_text);
+    background: var(--c_surf_alt);
+    border-bottom: 1px solid var(--c_border);
+    color: var(--c_bg_txt);
     font-size: 13px;
 }
 
@@ -4779,11 +4813,11 @@ table td{
     align-items: center;
     gap: 6px;
     padding: 4px 8px;
-    background: var(--c_accent_bg);
-    border: 1px solid var(--c_line);
+    background: var(--c_acchalf);
+    border: 1px solid var(--c_border);
     border-radius: 999px;
     font-size: 12px;
-    color: var(--c_text);
+    color: var(--c_bg_txt);
 }
 
 .google-form-field .selected-user-tag button {
@@ -4792,23 +4826,24 @@ table td{
     cursor: pointer;
     font-size: 14px;
     padding: 0 4px;
-    color: var(--c_muted);
+    color: var(--c_surf_txt);
 }
 
 .google-form-field .select-users-btn {
     width: 100%;
     padding: 10px 12px;
-    background: var(--c_panel);
-    border: none;
-    border-top: 1px solid var(--c_line);
+    background: var(--c_acchalf);
+    border: 1px solid color-mix(in srgb, var(--c_acc) 35%, var(--c_border));
+    border-top: 1px solid color-mix(in srgb, var(--c_acc) 35%, var(--c_border));
     cursor: pointer;
     font-size: 13px;
-    color: var(--c_accent);
-    font-weight: 600;
+    color: var(--c_acc);
+    font-weight: 700;
+    border-radius: 0 0 10px 10px;
 }
 
 .google-form-field .select-users-btn:hover {
-    background: var(--c_accent_bg);
+    background: color-mix(in srgb, var(--c_acc) 18%, var(--c_surf));
 }
 
 /* Прикрепление документа */
@@ -4817,7 +4852,7 @@ table td{
     align-items: center;
     gap: 12px;
     padding: 12px;
-    border: 1px dashed var(--c_line);
+    border: 1px dashed var(--c_border);
     border-radius: var(--radius-md);
     cursor: pointer;
     transition: border-color 0.2s, background-color 0.2s;
@@ -4825,20 +4860,20 @@ table td{
 }
 
 .google-form-field .document-attachment:hover {
-    border-color: var(--c_accent);
-    background: var(--c_accent_bg);
+    border-color: var(--c_acc);
+    background: var(--c_acchalf);
 }
 
 .google-form-field .doc-icon { font-size: 24px; }
 .google-form-field .doc-info { flex: 1; min-width: 0; }
-.google-form-field .doc-name { font-size: 14px; font-weight: 500; color: var(--c_text); }
-.google-form-field .doc-placeholder { font-size: 12px; color: var(--c_muted); }
-.google-form-field .doc-remove { background: none; border: none; cursor: pointer; font-size: 18px; color: var(--c_muted); }
+.google-form-field .doc-name { font-size: 14px; font-weight: 500; color: var(--c_bg_txt); }
+.google-form-field .doc-placeholder { font-size: 12px; color: var(--c_surf_txt); }
+.google-form-field .doc-remove { background: none; border: none; cursor: pointer; font-size: 18px; color: var(--c_surf_txt); }
 
 .google-form-footer {
     padding: 16px 24px;
-    background: var(--c_panel);
-    border-top: 1px solid var(--c_line);
+    background: var(--c_surf_alt);
+    border-top: 1px solid var(--c_border);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -4847,13 +4882,13 @@ table td{
 
 .form-required-hint {
     font-size: 12px;
-    color: var(--c_muted);
+    color: var(--c_surf_txt);
 }
 
 .submit-form-btn {
-    background: var(--c_accent);
-    color: #fff;
-    border: 1px solid var(--c_accent);
+    background: var(--c_acc);
+    color: var(--c_on_accent);
+    border: 1px solid var(--c_acc);
     padding: 10px 20px;
     border-radius: var(--radius-md);
     font-size: 14px;
@@ -4874,9 +4909,304 @@ table td{
     .google-form-body { padding: 16px; }
     .google-form-header { padding: 18px 16px; }
     .google-form-header .form-title { font-size: 20px; }
-    .form-editor-header { flex-direction: column; align-items: flex-start; }
+    .form-editor-header { flex-direction: column; align-items: flex-start; padding-right: 48px; }
     .form-editor-actions { width: 100%; justify-content: flex-end; }
     .google-form-footer { flex-direction: column; align-items: flex-start; }
+}
+
+
+/* Полная ширина секций создания/просмотра задачи */
+#base-section-task-create,
+#base-section-task-view {
+    width: 100%;
+}
+#base-section-task-create .google-form-editor,
+#base-section-task-view .google-form-editor {
+    width: 100%;
+    max-width: none;
+}
+#base-section-task-create .google-form-container,
+#base-section-task-view .google-form-container {
+    width: 100%;
+    max-width: none;
+}
+
+/* Карточка просмотра задачи - под стиль системы */
+/* Просмотр задачи - выравнивание под общий стиль */
+#base-section-task-view .google-form-container { border-radius: var(--radius-xl); }
+#base-section-task-view .task-view-left,
+#base-section-task-view .task-view-right { min-width: 0; }
+#base-section-task-view .task-view-section {
+    background: transparent;
+}
+#base-section-task-view .task-progress-wrap {
+    padding: 4px 0;
+}
+#base-section-task-view #taskViewDescription,
+#base-section-task-view #taskViewTitleDisplay {
+    color: var(--c_bg_txt);
+}
+#base-section-task-view .prop-value,
+#base-section-task-view .prop-label {
+    font-family: inherit;
+}
+
+#base-section-task-view .google-form-header {
+    background: var(--c_surf_alt) !important;
+    border-bottom: 1px solid var(--c_border) !important;
+}
+#base-section-task-view .google-form-header div[style*="font-size: 12px"] {
+    color: var(--c_surf_txt) !important;
+}
+#base-section-task-view .google-form-header div[style*="font-size: 22px"] {
+    color: var(--c_bg_txt) !important;
+}
+#base-section-task-view .google-form-header div[style*="font-size: 11px"] {
+    color: var(--c_surf_txt) !important;
+}
+#base-section-task-view .task-status-badge {
+    border-radius: 999px;
+}
+#base-section-task-view .form-editor-number {
+    color: var(--c_surf_txt);
+    font-size: 13px;
+}
+
+/* Поля формы создания/редактирования: видимые границы */
+.google-form-body .google-form-field {
+    background: transparent;
+}
+.google-form-body .google-form-field .field-input,
+.google-form-body .google-form-field input,
+.google-form-body .google-form-field textarea,
+.google-form-body .google-form-field select {
+    border-color: var(--c_border_strong, var(--c_border));
+}
+.google-form-body .google-form-field input:not(:focus),
+.google-form-body .google-form-field textarea:not(:focus),
+.google-form-body .google-form-field select:not(:focus) {
+    background: color-mix(in srgb, var(--c_surf_alt) 55%, var(--c_surf));
+    border-color: color-mix(in srgb, var(--c_border_strong, var(--c_border)) 85%, var(--c_bg_txt) 15%);
+}
+
+/* Просмотр задачи - layout как создание + чат комментариев справа */
+#base-section-task-view .google-form-container {
+    overflow: hidden;
+}
+#base-section-task-view .task-view-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(320px, 0.9fr);
+    gap: 0;
+    align-items: stretch;
+}
+#base-section-task-view .task-view-main {
+    padding: 24px 28px;
+    min-width: 0;
+    border-right: 1px solid var(--c_border);
+    background: var(--c_surf);
+}
+#base-section-task-view .task-view-comments-panel {
+    min-width: 0;
+    background: var(--c_surf_alt);
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+}
+#base-section-task-view .task-view-comments-head {
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--c_border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--c_surf);
+}
+#base-section-task-view .task-view-comments-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--c_bg_txt);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+#base-section-task-view .task-view-comments-count {
+    font-size: 12px;
+    color: var(--c_surf_txt);
+    background: var(--c_surf_alt);
+    border: 1px solid var(--c_border);
+    border-radius: 999px;
+    padding: 2px 8px;
+    min-width: 24px;
+    text-align: center;
+}
+#base-section-task-view .task-view-comments-list {
+    flex: 1;
+    min-height: 280px;
+    max-height: 620px;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--c_surf_alt);
+}
+#base-section-task-view .task-view-comment {
+    max-width: 92%;
+    padding: 10px 12px;
+    border-radius: 14px;
+    border: 1px solid var(--c_border);
+    background: var(--c_surf);
+    color: var(--c_bg_txt);
+    box-shadow: var(--shadow-sm);
+}
+#base-section-task-view .task-view-comment .comment-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+    font-size: 11px;
+    color: var(--c_surf_txt);
+}
+#base-section-task-view .task-view-comment .comment-author {
+    font-weight: 700;
+    color: var(--c_acc);
+}
+#base-section-task-view .task-view-comment .comment-text {
+    font-size: 14px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--c_bg_txt);
+}
+#base-section-task-view .task-view-comment.is-own {
+    align-self: flex-end;
+    background: var(--c_acc);
+    border-color: var(--c_acc);
+}
+#base-section-task-view .task-view-comment.is-own .comment-meta,
+#base-section-task-view .task-view-comment.is-own .comment-author,
+#base-section-task-view .task-view-comment.is-own .comment-text {
+    color: var(--c_on_accent);
+}
+#base-section-task-view .task-view-comment.is-own .comment-meta { opacity: 0.9; }
+#base-section-task-view .task-view-comments-empty {
+    margin: auto;
+    text-align: center;
+    color: var(--c_surf_txt);
+    font-size: 14px;
+    padding: 24px 12px;
+}
+#base-section-task-view .task-view-comments-compose {
+    padding: 14px 16px;
+    border-top: 1px solid var(--c_border);
+    background: var(--c_surf);
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+}
+#base-section-task-view .task-view-comments-compose textarea {
+    flex: 1;
+    min-height: 44px;
+    max-height: 160px;
+    resize: vertical;
+    padding: 10px 12px;
+    border: 1px solid var(--c_border_strong, var(--c_border));
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--c_surf_alt) 55%, var(--c_surf));
+    color: var(--c_bg_txt);
+    font-size: 14px;
+    font-family: inherit;
+}
+#base-section-task-view .task-view-comments-compose textarea:focus {
+    outline: none;
+    border-color: var(--c_acc);
+    box-shadow: 0 0 0 3px var(--c_acchalf);
+}
+#base-section-task-view .task-view-comments-compose .buttonbase {
+    min-height: 44px;
+    white-space: nowrap;
+}
+#base-section-task-view .task-view-section {
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--c_border);
+}
+#base-section-task-view .task-view-section:last-child {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+}
+#base-section-task-view .task-view-grid { display: block; }
+@media (max-width: 1100px) {
+    #base-section-task-view .task-view-layout { grid-template-columns: 1fr; }
+    #base-section-task-view .task-view-main { border-right: none; border-bottom: 1px solid var(--c_border); }
+    #base-section-task-view .task-view-comments-list { max-height: 360px; }
+}
+
+
+/* Доп. скругления и контраст для карточек задачи */
+#base-section-task-create .google-form-header,
+#base-section-task-view .google-form-header {
+    border-radius: 20px 20px 0 0;
+}
+#base-section-task-create .google-form-footer,
+#base-section-task-view .google-form-footer {
+    border-radius: 0 0 20px 20px;
+}
+#base-section-task-create .google-form-container,
+#base-section-task-view .google-form-container {
+    border-radius: 20px;
+}
+#base-section-task-view .task-view-main,
+#base-section-task-view .task-view-comments-panel {
+    background-clip: padding-box;
+}
+#base-section-task-view .task-view-main {
+    border-radius: 0 0 0 20px;
+}
+#base-section-task-view .task-view-comments-panel {
+    border-left: 1px solid var(--c_border);
+    border-radius: 0 0 20px 0;
+}
+#base-section-task-view .task-view-comments-head {
+    border-top-right-radius: 0;
+}
+#base-section-task-view .task-view-comment {
+    border-radius: 16px;
+}
+#base-section-task-view .task-view-comments-compose textarea,
+#base-section-task-view .task-view-select,
+#base-section-task-view .buttonbase,
+#base-section-task-create .buttonbase,
+#base-section-task-view .submit-form-btn,
+#base-section-task-create .submit-form-btn {
+    border-radius: 10px;
+}
+.google-form-field .users-selector {
+    border-radius: 10px;
+    overflow: hidden;
+}
+.google-form-field .document-attachment {
+    border-radius: 10px;
+}
+/* Сообщения: гарантированный контраст текста */
+#base-section-task-view .task-view-comment,
+#base-section-task-view .task-view-comment .comment-text,
+#base-section-task-view .task-view-comment .comment-meta,
+#base-section-task-view .task-view-comment .comment-author {
+    color: var(--c_bg_txt);
+}
+#base-section-task-view .task-view-comment .comment-meta {
+    color: var(--c_surf_txt);
+}
+#base-section-task-view .task-view-comment .comment-author {
+    color: var(--c_acc);
+}
+#base-section-task-view .task-view-comment.is-own,
+#base-section-task-view .task-view-comment.is-own .comment-text,
+#base-section-task-view .task-view-comment.is-own .comment-meta,
+#base-section-task-view .task-view-comment.is-own .comment-author {
+    color: var(--c_on_accent) !important;
 }
 
 /* ========== МЕТКИ ПРИОРИТЕТА/СРОКОВ ========== */
@@ -4889,8 +5219,8 @@ table td{
 }
 
 .priority-critical {
-    background: color-mix(in srgb, var(--c_err) 12%, var(--c_surf));
-    color: var(--c_err);
+    background: color-mix(in srgb, var(--c_error) 12%, var(--c_surf));
+    color: var(--c_error);
 }
 
 .priority-high {
@@ -4899,17 +5229,17 @@ table td{
 }
 
 .priority-medium {
-    background: color-mix(in srgb, var(--c_good) 12%, var(--c_surf));
-    color: var(--c_good);
+    background: color-mix(in srgb, var(--c_success) 12%, var(--c_surf));
+    color: var(--c_success);
 }
 
 .priority-low {
-    background: color-mix(in srgb, var(--c_accent) 12%, var(--c_surf));
-    color: var(--c_accent);
+    background: color-mix(in srgb, var(--c_acc) 12%, var(--c_surf));
+    color: var(--c_acc);
 }
 
 .deadline-overdue {
-    color: var(--c_err);
+    color: var(--c_error);
     font-weight: 500;
 }
 
@@ -4919,11 +5249,11 @@ table td{
 }
 
 .deadline-normal {
-    color: var(--c_good);
+    color: var(--c_success);
 }
 
 .deadline-completed {
-    color: var(--c_muted);
+    color: var(--c_surf_txt);
     text-decoration: line-through;
 }
 
@@ -5414,11 +5744,11 @@ table td{
 
 .task-progress-slider {
     width: 100%;
-    height: 4px;
+    height: 6px;
     -webkit-appearance: none;
     appearance: none;
-    background: var(--c_surf_txt);
-    border-radius: 2px;
+    background: var(--c_border);
+    border-radius: 999px;
     outline: none;
 }
 
@@ -5428,7 +5758,9 @@ table td{
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: var(--c_surf);
+    background: var(--c_acc);
+    border: 2px solid var(--c_surf);
+    box-shadow: 0 0 0 1px var(--c_border);
     cursor: pointer;
 }
 
@@ -5605,8 +5937,9 @@ table td{
 .task-view-prop {
     display: flex;
     justify-content: space-between;
-    padding: 6px 0;
-    border-bottom: 1px solid rgba(0,0,0,0.04);
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--c_border);
 }
 
 .task-view-prop .prop-label {
@@ -5621,18 +5954,19 @@ table td{
 }
 
 .task-view-select {
-    padding: 6px 10px;
-    border: 1px solid var(--c_surf_txt);
-    border-radius: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--c_border);
+    border-radius: var(--radius-md);
     font-size: 13px;
     background: var(--c_surf);
     color: var(--c_bg_txt);
+    min-height: 36px;
 }
 
 .task-view-select:focus {
     outline: none;
     border-color: var(--c_acc);
-    box-shadow: 0 0 0 2px var(--c_acchalf);
+    box-shadow: 0 0 0 3px var(--c_acchalf);
 }
 
 /* Адаптивность */
@@ -6395,7 +6729,7 @@ table td{
 
 /* Обёртка страницы A4 */
 .doc-preview-content .docx-page {
-    background: #ffffff;
+    background: var(--c_surf);
     color: #000000;
     width: 210mm;                 /* A4 ширина */
     min-height: 297mm;            /* A4 высота */
@@ -7574,7 +7908,7 @@ table td{
 .card-expand, .card-mark-read, .notifications-filter-btn { background: transparent; border: 1px solid transparent; color: var(--c_surf_txt); border-radius: 8px; padding: 6px 8px; cursor:pointer; }
 .card-expand:hover, .card-mark-read:hover, .notifications-filter-btn:hover { background: var(--c_acchalf); color: var(--c_bg_txt); }
 .attention-card { border-left: 4px solid #f59e0b; }
-.attention-card .badge { background:#f59e0b; color:#fff; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700; }
+.attention-card .badge { background:var(--c_warning, #f59e0b); color:var(--c_on_accent); padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700; }
 
 /* Active tasks */
 .tasks-card .card-body { padding: 14px 18px 18px; }

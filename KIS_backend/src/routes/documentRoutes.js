@@ -1000,7 +1000,7 @@ router.post('/documents',
                 // Проверяем, есть ли нерезолвнутые шаги
                 const unresolvedCount = finalSteps.filter(s => s.unresolved).length;
                 if (unresolvedCount > 0) {
-                    console.warn(`⚠️ ${unresolvedCount} шагов маршрута не удалось зарезолвить`);
+                    console.warn(`[WARN] ${unresolvedCount} шагов маршрута не удалось зарезолвить`);
                 }
                 
                 const finalRouteData = {

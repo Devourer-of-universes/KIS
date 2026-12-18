@@ -41,7 +41,7 @@
 .template-scope-tab.active {
     background: var(--c_acc);
     border-color: var(--c_acc);
-    color: #fff;
+    color: var(--c_on_accent);
 }
 
 .template-scope-tab.active .ui-icon {

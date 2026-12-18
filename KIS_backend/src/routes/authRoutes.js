@@ -239,7 +239,7 @@ router.post('/logout', authMiddleware, async (req, res) => {
     try {
         const token = req.header('Authorization')?.replace('Bearer ', '');
         
-        console.log('🚪 Logout request, token:', token ? 'present' : 'missing');
+        console.log('[LOGOUT] Logout request, token:', token ? 'present' : 'missing');
         
         if (token) {
             // Помечаем сессию как неактивную и не текущую
@@ -249,10 +249,10 @@ router.post('/logout', authMiddleware, async (req, res) => {
             );
             
             if (result.rows.length > 0) {
-                console.log(`✅ Session ${result.rows[0].id} marked as inactive`);
+                console.log(`[OK] Session ${result.rows[0].id} marked as inactive`);
                 req.app.locals.closeUserSockets?.(req.userId, 1008, 'Сессия завершена', token);
             } else {
-                console.log('⚠️ Session not found for token');
+                console.log('[WARN] Session not found for token');
             }
         }
         
@@ -289,11 +289,11 @@ router.get('/me', authMiddleware, async (req, res) => {
         }
 
         const user = result.rows[0];
-        console.log('✅ /me returning user:', user.id);
+        console.log('[OK] /me returning user:', user.id);
 
         res.json({ user });
     } catch (error) {
-        console.error('❌ /me error:', error);
+        console.error('[ERROR] /me error:', error);
         res.status(401).json({ error: 'Invalid token' });
     }
 });
@@ -325,7 +325,7 @@ router.get('/profile-stats', authMiddleware, async (req, res) => {
         );
         res.json(result.rows[0]);
     } catch (error) {
-        console.error('❌ /profile-stats error:', error.message);
+        console.error('[ERROR] /profile-stats error:', error.message);
         res.status(500).json({ error: 'Не удалось загрузить статистику' });
     }
 });

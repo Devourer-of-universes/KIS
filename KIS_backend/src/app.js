@@ -505,7 +505,7 @@ wss.on('connection', async (ws, req) => {
         addClient(userId, ws);
         broadcastUserStatus(userId, true);
 
-        console.log(`✅ User ${userId} connected via WebSocket`);
+        console.log(`[OK] User ${userId} connected via WebSocket`);
 
         ws.send(JSON.stringify({ type: 'connection-confirmed', userId }));
 

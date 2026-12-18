@@ -64,10 +64,10 @@ async function createAutoBackup() {
             await query(`DELETE FROM backups WHERE id = $1`, [old.id]);
         }
         
-        console.log(`✅ Авто-бэкап создан: ${backupFilename} (${formatFileSize(fileSize)})`);
+        console.log(`[OK] Авто-бэкап создан: ${backupFilename} (${formatFileSize(fileSize)})`);
         
     } catch (error) {
-        console.error('❌ Auto backup error:', error);
+        console.error('[ERROR] Auto backup error:', error);
     }
 }
 

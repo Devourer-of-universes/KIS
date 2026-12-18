@@ -45,7 +45,7 @@ async function initSuperAdmin() {
                 console.log('🔧 Системный администратор восстановлен:', primary.username);
             }
 
-            console.log('✅ Системный администратор уже существует:', primary.username);
+            console.log('[OK] Системный администратор уже существует:', primary.username);
             return;
         }
 
@@ -66,13 +66,13 @@ async function initSuperAdmin() {
                  WHERE is_super_admin = true AND id <> $1`,
                 [legacyId]
             );
-            console.log('✅ Учётная запись назначена системным администратором:', legacyAdmin.rows[0].username);
+            console.log('[OK] Учётная запись назначена системным администратором:', legacyAdmin.rows[0].username);
             return;
         }
 
         const initialPassword = process.env.INITIAL_ADMIN_PASSWORD;
         if (!initialPassword || initialPassword.length < 12) {
-            console.error('❌ INITIAL_ADMIN_PASSWORD не задан или короче 12 символов. Системный админ не создан.');
+            console.error('[ERROR] INITIAL_ADMIN_PASSWORD не задан или короче 12 символов. Системный админ не создан.');
             return;
         }
 
@@ -83,7 +83,7 @@ async function initSuperAdmin() {
             await query(
                 `INSERT INTO roles (id, name, permissions) VALUES (1, 'admin', '{"all": true}')`
             );
-            console.log('   ✅ Роль admin создана');
+            console.log('   [OK] Роль admin создана');
         }
 
         let postId = null;
@@ -93,7 +93,7 @@ async function initSuperAdmin() {
                 `INSERT INTO posts (name) VALUES ('Супер-администратор') RETURNING id`
             );
             postId = postResult.rows[0].id;
-            console.log('   ✅ Должность создана');
+            console.log('   [OK] Должность создана');
         } else {
             postId = postCheck.rows[0].id;
         }
@@ -105,7 +105,7 @@ async function initSuperAdmin() {
                 `INSERT INTO departments (name) VALUES ('Администрирование') RETURNING id`
             );
             deptId = deptResult.rows[0].id;
-            console.log('   ✅ Подразделение создано');
+            console.log('   [OK] Подразделение создано');
         } else {
             deptId = deptCheck.rows[0].id;
         }
@@ -121,11 +121,11 @@ async function initSuperAdmin() {
              SUPER_ADMIN.email, SUPER_ADMIN.telNum, passwordHash, SUPER_ADMIN.roleId, postId, deptId]
         );
 
-        console.log('✅ Супер-администратор создан:', result.rows[0].username);
+        console.log('[OK] Супер-администратор создан:', result.rows[0].username);
         console.log('   Пароль задан через INITIAL_ADMIN_PASSWORD. Смените его после первого входа.');
 
     } catch (error) {
-        console.error('❌ Ошибка создания супер-администратора:', error.message);
+        console.error('[ERROR] Ошибка создания супер-администратора:', error.message);
     }
 }
 

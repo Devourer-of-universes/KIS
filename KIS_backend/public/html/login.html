@@ -151,10 +151,10 @@
                 errorDiv.textContent = 'Ваша учетная запись заблокирована. Обратитесь к администратору.';
                 errorDiv.style.display = 'block';
             } else if (errorType === 'unauthorized') {
-                errorDiv.textContent = '⏰ Сессия истекла. Пожалуйста, войдите заново.';
+                errorDiv.textContent = 'Сессия истекла. Пожалуйста, войдите заново.';
                 errorDiv.style.display = 'block';
             } else if (errorType === 'idle') {
-                errorDiv.textContent = '⏰ Вы вышли из системы: более часа без активности.';
+                errorDiv.textContent = 'Вы вышли из системы: более часа без активности.';
                 errorDiv.style.display = 'block';
             }
         });

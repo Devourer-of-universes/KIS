@@ -290,6 +290,7 @@ function updateStatusBadgeFull(status) {
     const statusMap = {
         pending: { label: 'Ожидает', class: 'status-pending' },
         in_progress: { label: 'В работе', class: 'status-in_progress' },
+        overdue: { label: 'Просрочена', class: 'status-overdue' },
         completed: { label: 'Выполнена', class: 'status-completed' },
         cancelled: { label: 'Отменена', class: 'status-cancelled' }
     };
@@ -733,6 +734,7 @@ function updateStatusBadge(status) {
     const statusMap = {
         pending: { label: 'Ожидает', className: 'status-pending' },
         in_progress: { label: 'В работе', className: 'status-in_progress' },
+        overdue: { label: 'Просрочена', className: 'status-overdue' },
         completed: { label: 'Выполнена', className: 'status-completed' },
         cancelled: { label: 'Отменена', className: 'status-cancelled' }
     };
@@ -742,6 +744,15 @@ function updateStatusBadge(status) {
 }
 function updateProgressDisplay(value) {
     document.getElementById('progressValue').textContent = value + '%';
+}
+
+function isTaskOverdueForDisplay(task) {
+    if (!task || task.status === 'completed' || task.status === 'cancelled' || !task.due_date) return false;
+    const due = new Date(task.due_date);
+    if (!Number.isFinite(due.getTime())) return false;
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    return due < startOfToday;
 }
 function renderComments(comments) {
     const container = document.getElementById('taskCommentsList');
@@ -4422,11 +4433,11 @@ function updateTemplateButtons() {
             const tasks = data.tasks || [];
             renderTasksTable(tbody, tasks, 'active');
         } else {
-            tbody.innerHTML = '<tr><td colspan="8" class="loading-row">Ошибка загрузки</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="9" class="loading-row">Ошибка загрузки</td></tr>';
         }
     } catch (error) {
         console.error('Error loading active tasks:', error);
-        tbody.innerHTML = '<tr><td colspan="8" class="loading-row">Ошибка загрузки</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="loading-row">Ошибка загрузки</td></tr>';
     }
 }
 
@@ -4493,8 +4504,9 @@ function renderTasksTable(tbody, tasks, mode) {
     tbody.innerHTML = tasks.map(task => {
         const priorityLabel = priorityLabels[task.priority] || 'Средний';
         const priorityClass = priorityClasses[task.priority] || 'medium';
-        const statusLabel = statusLabels[task.status] || 'Неизвестно';
-        const statusClass = statusClasses[task.status] || 'pending';
+        const isOverdue = isTaskOverdueForDisplay(task);
+        const statusLabel = isOverdue ? 'Просрочена' : (statusLabels[task.status] || 'Неизвестно');
+        const statusClass = isOverdue ? 'overdue' : (statusClasses[task.status] || 'pending');
         
         // Форматируем даты
         const startDate = task.start_date ? new Date(task.start_date).toLocaleDateString('ru-RU') : '—';
@@ -4531,6 +4543,7 @@ function renderTasksTable(tbody, tasks, mode) {
                     <td>${escapeHtml(creator)}</td>
                     <td>${startDate}</td>
                     <td>${dueDate}</td>
+                    <td><span class="status-badge ${statusClass}">${statusLabel}</span></td>
                     <td>
                         <div style="display: flex; align-items: center; gap: 6px;">
                             <div class="progress-bar">
@@ -4803,8 +4816,9 @@ function renderTasksTableWithSort(mode, tasks) {
     tbody.innerHTML = tasks.map(task => {
         const priorityLabel = priorityLabels[task.priority] || 'Средний';
         const priorityClass = priorityClasses[task.priority] || 'medium';
-        const statusLabel = statusLabels[task.status] || 'Неизвестно';
-        const statusClass = statusClasses[task.status] || 'pending';
+        const isOverdue = isTaskOverdueForDisplay(task);
+        const statusLabel = isOverdue ? 'Просрочена' : (statusLabels[task.status] || 'Неизвестно');
+        const statusClass = isOverdue ? 'overdue' : (statusClasses[task.status] || 'pending');
         
         const startDate = task.start_date ? new Date(task.start_date).toLocaleDateString('ru-RU') : '—';
         const dueDate = task.due_date ? new Date(task.due_date).toLocaleDateString('ru-RU') : '—';
@@ -4838,6 +4852,7 @@ function renderTasksTableWithSort(mode, tasks) {
                     <td>${escapeHtml(creator)}</td>
                     <td>${startDate}</td>
                     <td>${dueDate}</td>
+                    <td><span class="status-badge ${statusClass}">${statusLabel}</span></td>
                     <td>
                         <div style="display: flex; align-items: center; gap: 6px;">
                             <div class="progress-bar">
@@ -4918,11 +4933,11 @@ function clearSearch(mode) {
             applyFiltersAndRender('active');
             updateSortIcons('active', null, null);
         } else {
-            tbody.innerHTML = '<tr><td colspan="8" class="loading-row">Ошибка загрузки</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="9" class="loading-row">Ошибка загрузки</td></tr>';
         }
     } catch (error) {
         console.error('Error loading active tasks:', error);
-        tbody.innerHTML = '<tr><td colspan="8" class="loading-row">Ошибка загрузки</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="loading-row">Ошибка загрузки</td></tr>';
     }
 }
 
@@ -5525,8 +5540,9 @@ function renderCreateCustomFields(fields) {
                         <button class="btn-select" 
                                 onclick="openUserSelectorForCustom('${fieldId}')" 
                                 type="button"
-                                title="Выбрать пользователя">
-                            
+                                title="Выбрать пользователя"
+                                aria-label="Выбрать пользователя">
+                            <img src="../materials/icons8-контакты-96.png" class="ui-icon ui-icon-sm" alt="">
                         </button>
                     </div>
                     <input type="hidden" 
@@ -5550,8 +5566,9 @@ function renderCreateCustomFields(fields) {
                         <button class="btn-select" 
                                 onclick="openUserSelectorForCustomMulti('${fieldId}')" 
                                 type="button"
-                                title="Выбрать пользователей">
-                            
+                                title="Выбрать пользователей"
+                                aria-label="Выбрать пользователей">
+                            <img src="../materials/icons8-контакты-96.png" class="ui-icon ui-icon-sm" alt="">
                         </button>
                     </div>
                     <input type="hidden" 
@@ -6152,6 +6169,13 @@ function renderTaskView(task) {
     const statusSelect = document.getElementById('taskViewStatus');
     statusSelect.value = task.status || 'pending';
     updateViewStatusBadge(task.status || 'pending');
+    if (isTaskOverdueForDisplay(task)) {
+        const viewBadge = document.getElementById('taskViewStatusBadge');
+        if (viewBadge) {
+            viewBadge.textContent = 'Просрочена';
+            viewBadge.className = 'task-view-badge status-overdue';
+        }
+    }
     
     // Приоритет
     document.getElementById('taskViewPriority').value = task.priority || 'medium';
@@ -6471,10 +6495,46 @@ function handleTaskDeepLink() {
             const newUrl = window.location.pathname + (newQuery ? '?' + newQuery : '') + window.location.hash;
             window.history.replaceState({}, '', newUrl);
 
-            setTimeout(() => {
-                if (typeof applyTaskListFilter === 'function') {
-                    applyTaskListFilter(filterRaw);
-                } else {
+            const f = String(filterRaw).trim().toLowerCase();
+            setTimeout(async () => {
+                try {
+                    if (f === 'all' || f === 'recent') {
+                        if (typeof window.advancedSearchClear === 'function') window.advancedSearchClear('recentTasks');
+                        if (typeof openWindow === 'function') openWindow('base-section-task-last');
+                        if (typeof loadRecentTasks === 'function') await Promise.resolve(loadRecentTasks());
+                        return;
+                    }
+
+                    if (f === 'completed' || f === 'cancelled') {
+                        if (typeof openWindow === 'function') openWindow('base-section-task-archive');
+                        if (typeof loadArchivedTasks === 'function') await Promise.resolve(loadArchivedTasks());
+                        const label = f === 'completed' ? ['Выполнена'] : ['Отменена'];
+                        if (typeof window.advancedSearchSetFilter === 'function') {
+                            window.advancedSearchSetFilter('archivedTasks', 'status', label, { open: true });
+                        } else if (typeof applyTaskListFilter === 'function') {
+                            applyTaskListFilter(f);
+                        }
+                        return;
+                    }
+
+                    // active / pending / in_progress / overdue / today
+                    if (typeof openWindow === 'function') openWindow('base-section-task-at-work');
+                    if (typeof loadActiveTasks === 'function') await Promise.resolve(loadActiveTasks());
+                    const map = {
+                        active: ['Ожидает', 'В работе'],
+                        in_progress: ['В работе'],
+                        pending: ['Ожидает'],
+                        overdue: ['Просрочена'],
+                        today: ['Срок сегодня']
+                    };
+                    const labels = map[f];
+                    if (labels && typeof window.advancedSearchSetFilter === 'function') {
+                        window.advancedSearchSetFilter('activeTasks', 'status', labels, { open: true });
+                    } else if (typeof applyTaskListFilter === 'function') {
+                        applyTaskListFilter(f);
+                    }
+                } catch (err) {
+                    console.error('Task filter deep link error:', err);
                     if (typeof openWindow === 'function') openWindow('base-section-task-at-work');
                     if (typeof loadActiveTasks === 'function') loadActiveTasks();
                 }

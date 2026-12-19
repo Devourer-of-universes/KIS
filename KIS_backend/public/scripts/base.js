@@ -860,7 +860,7 @@ function renderFullscreenTasks() {
         if (task.due_date) {
             const daysLeft = Math.ceil((new Date(task.due_date) - new Date()) / (1000 * 60 * 60 * 24));
             if (daysLeft < 0) dueStatus = 'Просрочена';
-            else if (daysLeft <= 3) dueStatus = `⏰ ${daysLeft} дн.`;
+            else if (daysLeft <= 3) dueStatus = `${daysLeft} дн.`;
             else dueStatus = `${daysLeft} дн.`;
         }
         
@@ -1851,7 +1851,7 @@ function showGanttTooltip(event, task) {
     ganttTooltip.innerHTML = `
         <div class="tooltip-title">${escapeHtml(task.name)}</div>
         <div class="tooltip-row"><span>Начало:</span><span>${formatDate(task.start)}</span></div>
-        <div class="tooltip-row"><span>⏰ Окончание:</span><span>${formatDate(task.end)}</span></div>
+        <div class="tooltip-row"><span>Окончание:</span><span>${formatDate(task.end)}</span></div>
         <div class="tooltip-row"><span>Прогресс:</span><span>${task.progress || 0}%</span></div>
         <div class="tooltip-row"><span>Приоритет:</span><span>${getPriorityLabel(task.priority)}</span></div>
         <div class="tooltip-row"><span>Исполнитель:</span><span>${task.assignee_name ? escapeHtml(task.assignee_name) : 'Не назначен'}</span></div>
@@ -2350,7 +2350,7 @@ function openDateModal(year, month, day) {
                                     deadlineStatus = 'Просрочена';
                                     deadlineClass = 'deadline-overdue';
                                 } else if (daysLeft <= 3) {
-                                    deadlineStatus = `⏰ ${daysLeft} дн.`;
+                                    deadlineStatus = `${daysLeft} дн.`;
                                     deadlineClass = 'deadline-urgent';
                                 } else {
                                     deadlineStatus = `${daysLeft} дн.`;
@@ -5819,14 +5819,21 @@ function addCustomFieldsToForm(fields) {
     }).join('');
 }
 // - initTemplatesSection()
-// Инициализация обработчиков секции шаблонов
+// Инициализация раздела шаблонов
 function initTemplatesSection() {
+    const openTemplates = () => {
+        loadAllTemplates();
+        openWindow('base-section-templates');
+    };
+
     const templatesBtn = document.getElementById('top-menu-btn-templates');
     if (templatesBtn) {
-        templatesBtn.addEventListener('click', () => {
-            loadAllTemplates();
-            openWindow('base-section-templates');
-        });
+        templatesBtn.addEventListener('click', openTemplates);
+    }
+
+    const dashboardTemplatesBtn = document.getElementById('dashboardOpenTemplatesBtn');
+    if (dashboardTemplatesBtn) {
+        dashboardTemplatesBtn.addEventListener('click', openTemplates);
     }
     
     const createNewBtn = document.getElementById('createNewTemplateBtn');
@@ -6520,7 +6527,60 @@ window.closeUserSelectorModal = closeUserSelectorModal;
 // ЗАГРУЗКА СТАТИСТИКИ НА ДАШБОРД
 // =====================================================
 
- async function loadDashboardStats() {
+ 
+window.openDashboardStat = function openDashboardStat(kind) {
+    try {
+        const goTasks = (filter) => {
+            const url = '/html/tasks.html' + (filter ? ('?filter=' + encodeURIComponent(filter)) : '');
+            window.location.href = url;
+        };
+
+        switch (kind) {
+            case 'tasks':
+            case 'activeTasks':
+                goTasks('active');
+                break;
+            case 'completed':
+            case 'completedTasks':
+                goTasks('completed');
+                break;
+            case 'overdue':
+                goTasks('overdue');
+                break;
+            case 'today':
+                goTasks('today');
+                break;
+            case 'pendingTasks':
+                goTasks('pending');
+                break;
+            case 'allTasks':
+                goTasks('all');
+                break;
+            case 'docs':
+                if (typeof openWindow === 'function') openWindow('base-section-doc-last');
+                break;
+            case 'processes':
+                if (typeof showToast === 'function') showToast('Раздел процессов пока не подключён на этой странице', 'info');
+                break;
+            case 'chats':
+                window.location.href = '/html/chat.html';
+                break;
+            case 'unread':
+                if (typeof openWindow === 'function') openWindow('base-section-dashboard');
+                setTimeout(() => {
+                    const list = document.getElementById('notificationsList');
+                    if (list) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 50);
+                break;
+            default:
+                break;
+        }
+    } catch (e) {
+        console.error('openDashboardStat error:', e);
+    }
+};
+
+async function loadDashboardStats() {
     try {
         const token = localStorage.getItem('token');
         if (!token) return;
@@ -6568,9 +6628,22 @@ window.closeUserSelectorModal = closeUserSelectorModal;
         const statsProcesses = document.getElementById('statsProcesses');
         const statsChats = document.getElementById('statsChats');
         const statsUnread = document.getElementById('statsUnread');
-        
+
         const docsCount = '0';
         const processesCount = '0';
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+        const isOverdueTask = (t) => t && t.status !== 'completed' && t.status !== 'cancelled' && t.due_date && new Date(t.due_date) < startOfToday;
+        const isTodayTask = (t) => {
+            if (!t || !t.due_date || t.status === 'completed' || t.status === 'cancelled') return false;
+            const d = new Date(t.due_date);
+            return d >= startOfToday && d < endOfToday;
+        };
+        const pendingTasks = tasks.filter(t => t.status === 'pending');
+        const overdueTasks = tasks.filter(isOverdueTask);
+        const todayTasks = tasks.filter(isTodayTask);
+
         const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         setTxt('statsTasks', activeTasks.length);
         setTxt('statsCompleted', completedTasks.length);
@@ -6582,6 +6655,14 @@ window.closeUserSelectorModal = closeUserSelectorModal;
         setTxt('statsCompletedDup', completedTasks.length);
         setTxt('statsDocsDup', docsCount);
         setTxt('statsUnreadDup', unread);
+
+        // Сводка задач (вместо громоздкого списка задач на главной)
+        setTxt('taskStatsOverdue', overdueTasks.length);
+        setTxt('taskStatsToday', todayTasks.length);
+        setTxt('taskStatsActive', activeTasks.length);
+        setTxt('taskStatsPending', pendingTasks.length);
+        setTxt('taskStatsCompleted', completedTasks.length);
+        setTxt('taskStatsAll', tasks.length);
         
     } catch (error) {
         console.error('Error loading dashboard stats:', error);
@@ -7265,7 +7346,7 @@ function renderDashboardTasks() {
                 dueLabel = 'Просрочена';
             } else if (daysLeft <= 3) {
                 dueClass = 'soon';
-                dueLabel = `⏰ ${daysLeft} дн.`;
+                dueLabel = `${daysLeft} дн.`;
             } else {
                 dueLabel = `${daysLeft} дн.`;
             }

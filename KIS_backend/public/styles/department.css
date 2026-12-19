@@ -102,7 +102,7 @@
     transition: background-color .15s ease, color .15s ease;
 }
 .dept-tab:hover { background: var(--c_bg); color: var(--c_bg_txt); }
-.dept-tab.active { background: var(--c_acc); color: var(--c_acc_txt); }
+.dept-tab.active { background: var(--c_acc); color: var(--c_on_accent); }
 .dept-tab-panel { display: flex; flex-direction: column; gap: 16px; }
 
 /* Employees toolbar */
@@ -134,7 +134,7 @@
     transition: background-color .15s ease, color .15s ease;
 }
 .dept-view-btn:hover { background: var(--c_bg); color: var(--c_bg_txt); }
-.dept-view-btn.active { background: var(--c_acc); color: var(--c_acc_txt); }
+.dept-view-btn.active { background: var(--c_acc); color: var(--c_on_accent); }
 .dept-employees-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .dept-count { font-size: 13px; color: var(--c_surf_txt); font-weight: 600; }
 

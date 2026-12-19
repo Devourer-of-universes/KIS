@@ -2980,7 +2980,7 @@ class ChatManager {
                         </div>
                         <div style="display: flex; gap: 4px;">
                             <button class="btn-accept" onclick="chatManager.respondContact(${u.id}, 'accept')" title="Принять"><img src="../materials/icons8-галочка-96.png" class="ui-icon ui-icon-sm" alt="Принять"></button>
-                            <button class="btn-decline" onclick="chatManager.respondContact(${u.id}, 'decline')" title="Отклонить"><img src="../materials/icons8-отмена-96.png" class="ui-icon ui-icon-sm" alt="Отклонить"></button>
+                            <button class="btn-decline" onclick="chatManager.respondContact(${u.id}, 'decline')" title="Отклонить"><img src="../materials/icons8-cancel-96.png" class="ui-icon ui-icon-sm" alt="Отклонить"></button>
                         </div>
                     </div>
                 `).join('');

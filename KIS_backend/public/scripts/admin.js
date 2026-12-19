@@ -887,7 +887,7 @@ let isLoadingHistory = false;
             <!-- История действий -->
             <div class="user-history-section">
                 <div class="section-header">
-                    <h3><img src="../materials/icons8-журнал-96.png" class="ui-icon ui-icon-inline" alt=""> История действий</h3>
+                    <h3><img src="../materials/icons8-история-96.png" class="ui-icon ui-icon-inline" alt=""> История действий</h3>
                     <span class="history-count" id="userHistoryCount">Загрузка...</span>
                 </div>
                 <div class="history-timeline" id="userHistoryTimeline">
@@ -4581,7 +4581,7 @@ const NOTIF_ICONS = {
     admin: '',
     task: '',
     document: '',
-    deadline: '⏰',
+    deadline: '',
     message: '',
     workflow: '',
     mention: '@',

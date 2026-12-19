@@ -44,7 +44,7 @@ function startDocumentArchiveScheduler() {
     cron.schedule('0 * * * *', () => {
         runAutoArchive().catch(error => console.error('Auto archive error:', error));
     });
-    console.log('⏰ Планировщик автоархивации документов запущен (ежечасно)');
+    console.log('[SCHED] Планировщик автоархивации документов запущен (ежечасно)');
 }
 
 module.exports = { runAutoArchive, startDocumentArchiveScheduler };

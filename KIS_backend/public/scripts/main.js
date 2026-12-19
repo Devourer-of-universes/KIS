@@ -59,7 +59,9 @@ let uiDialogQueue = Promise.resolve();
         const st = statusInfo(user.status);
         const name = fullName(user);
         const roleMap = { admin: 'Администратор', user: 'Пользователь' };
-        const role = roleMap[String(user.role_name || '').toLowerCase()] || (user.is_super_admin ? 'Системный администратор' : (user.role_name || ''));
+        const role = user.is_super_admin
+            ? 'Системный администратор'
+            : (roleMap[String(user.role_name || '').toLowerCase()] || user.role_name || '');
         const dept = [user.department_name, user.department1_name].filter(Boolean).join(' / ');
         const avatarHtml = avatar
             ? `<img src="${esc(avatar)}" alt="" class="user-profile-avatar-img" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><div class="user-profile-avatar-fallback" style="display:none">${esc(initials(user))}</div>`
@@ -126,7 +128,7 @@ let uiDialogQueue = Promise.resolve();
             });
             if (resp.status === 401) {
                 localStorage.removeItem('token');
-                window.location.replace('/html/auth.html');
+                window.location.replace('/html/login.html');
                 return;
             }
             const data = await resp.json().catch(() => ({}));

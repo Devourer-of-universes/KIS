@@ -208,6 +208,7 @@
                                         <th data-sort="creator" onclick="sortTasks('active', 'creator')">Постановщик <span class="sort-icon"></span></th>
                                         <th data-sort="start_date" onclick="sortTasks('active', 'start_date')">Дата начала <span class="sort-icon"></span></th>
                                         <th data-sort="due_date" onclick="sortTasks('active', 'due_date')">Дата окончания <span class="sort-icon"></span></th>
+                                        <th data-sort="status" onclick="sortTasks('active', 'status')">Статус <span class="sort-icon"></span></th>
                                         <th data-sort="progress" onclick="sortTasks('active', 'progress')">Прогресс <span class="sort-icon"></span></th>
                                     </tr>
                                     <tr class="adv-filter-row" id="activeTasksAdvRow" style="display:none">
@@ -218,11 +219,12 @@
                                         <th data-adv-field="creator"></th>
                                         <th data-adv-field="start_date"></th>
                                         <th data-adv-field="due_date"></th>
+                                        <th data-adv-field="status"></th>
                                         <th data-adv-field="progress"></th>
                                     </tr>
                                 </thead>
                                 <tbody id="activeTasksBody">
-                                    <tr><td colspan="8" class="loading-row">Загрузка...</td></tr>
+                                    <tr><td colspan="9" class="loading-row">Загрузка...</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -1231,7 +1233,7 @@
                                             <input type="date" id="taskStartDateFull" class="task-modal-input">
                                         </div>
                                         <div class="task-property">
-                                            <label>⏰ Срок выполнения</label>
+                                            <label>Срок выполнения</label>
                                             <input type="date" id="taskDueDateFull" class="task-modal-input">
                                         </div>
                                         <div class="task-property">

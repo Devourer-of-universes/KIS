@@ -78,7 +78,7 @@ function startBackupScheduler() {
         createAutoBackup();
     });
     
-    console.log('⏰ Планировщик бэкапов запущен (ежедневно в 02:00)');
+    console.log('[SCHED] Планировщик бэкапов запущен (ежедневно в 02:00)');
 }
 
 module.exports = { startBackupScheduler, createAutoBackup };

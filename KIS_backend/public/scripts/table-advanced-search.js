@@ -19,7 +19,7 @@
         { field: 'creator', label: 'Постановщик', get: t => taskPerson(t.creator_surname, t.creator_name) },
         { field: 'start_date', label: 'Дата начала', get: t => fmtDate(t.start_date) },
         { field: 'due_date', label: 'Дата окончания', get: t => fmtDate(t.due_date) },
-        { field: 'status', label: 'Статус', get: t => taskStatusLabel(t.status) }
+        { field: 'status', label: 'Статус', get: t => taskStatusLabelForTask(t) }
       ]
     },
     activeTasks: {
@@ -35,6 +35,7 @@
         { field: 'creator', label: 'Постановщик', get: t => taskPerson(t.creator_surname, t.creator_name) },
         { field: 'start_date', label: 'Дата начала', get: t => fmtDate(t.start_date) },
         { field: 'due_date', label: 'Дата окончания', get: t => fmtDate(t.due_date) },
+        { field: 'status', label: 'Статус', get: t => taskStatusLabelForTask(t) },
         { field: 'progress', label: 'Прогресс', get: t => String(Math.round(Number(t.progress) || 0)) + '%' }
       ]
     },
@@ -50,7 +51,7 @@
         { field: 'assignee', label: 'Исполнитель', get: t => taskPerson(t.assignee_surname, t.assignee_name) },
         { field: 'creator', label: 'Постановщик', get: t => taskPerson(t.creator_surname, t.creator_name) },
         { field: 'completed_at', label: 'Дата выполнения', get: t => fmtDate(t.completed_at) },
-        { field: 'status', label: 'Статус', get: t => taskStatusLabel(t.status) }
+        { field: 'status', label: 'Статус', get: t => taskStatusLabelForTask(t) }
       ]
     },
     recentDocs: {
@@ -112,6 +113,28 @@
   function taskStatusLabel(s) {
     return ({ pending: 'Ожидает', in_progress: 'В работе', completed: 'Выполнена', cancelled: 'Отменена' })[s] || (s || '—');
   }
+
+  function isTaskOverdue(item) {
+    if (!item || item.status === 'completed' || item.status === 'cancelled' || !item.due_date) return false;
+    const due = new Date(item.due_date);
+    if (!Number.isFinite(due.getTime())) return false;
+    const startOfToday = new Date(); startOfToday.setHours(0,0,0,0);
+    return due < startOfToday;
+  }
+
+  function isTaskDueToday(item) {
+    if (!item || item.status === 'completed' || item.status === 'cancelled' || !item.due_date) return false;
+    const due = new Date(item.due_date);
+    if (!Number.isFinite(due.getTime())) return false;
+    const start = new Date(); start.setHours(0,0,0,0);
+    const end = new Date(start); end.setDate(end.getDate() + 1);
+    return due >= start && due < end;
+  }
+
+  function taskStatusLabelForTask(task) {
+    // В фильтре показываем реальный статус; "Просрочена"/"Срок сегодня" — виртуальные опции.
+    return taskStatusLabel(task && task.status);
+  }
   function docStatusLabel(s) {
     return ({ draft:'Черновик', on_approval:'На согласовании', revision:'На доработке', approved:'Согласован', signed:'Подписан', registered:'Зарегистрирован', archived:'В архиве', cancelled:'Отменён' })[s] || (s || '—');
   }
@@ -153,6 +176,12 @@
         const value = label;
         if (!map.has(value)) map.set(value, label);
       });
+      // Производные статусы задач: хранятся только в фильтре, не в БД
+      if (cfg.type === 'tasks' && col.field === 'status') {
+        ['Ожидает', 'В работе', 'Просрочена', 'Срок сегодня', 'Выполнена', 'Отменена'].forEach(label => {
+          if (!map.has(label)) map.set(label, label);
+        });
+      }
       const opts = Array.from(map.entries()).map(([value, label]) => ({ value, label }))
         .sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true,sensitivity:'base'}));
       st.options[col.field] = opts;
@@ -174,6 +203,14 @@
     for (const col of cfg.cols) {
       const sel = st.selected[col.field];
       if (sel && sel.size > 0) {
+        if (cfg.type === 'tasks' && col.field === 'status') {
+          const val = String(col.get(item) ?? '—');
+          let ok = sel.has(val);
+          if (!ok && sel.has('Просрочена') && isTaskOverdue(item)) ok = true;
+          if (!ok && sel.has('Срок сегодня') && isTaskDueToday(item)) ok = true;
+          if (!ok) return false;
+          continue;
+        }
         const val = String(col.get(item) ?? '—');
         if (!sel.has(val)) return false;
       }
@@ -331,6 +368,34 @@
     if (!st) return true;
     if (!isActive(key)) return true;
     return matches(key, item);
+  };
+
+  window.advancedSearchSetFilter = function(key, field, values, opts) {
+    const st = ensure(key);
+    if (!st || !st.config) return;
+    rebuildOptions(key);
+    const col = st.config.cols.find(c => c.field === field);
+    if (!col) return;
+    const sel = st.selected[field];
+    if (!sel) return;
+    sel.clear();
+    (Array.isArray(values) ? values : [values]).forEach(v => { if (v != null && v !== '') sel.add(String(v)); });
+    if (opts && opts.open) {
+      st.open = true;
+      const btn = document.getElementById(st.config.btnId);
+      if (btn) { btn.setAttribute('aria-expanded', 'true'); btn.classList.toggle('active', true); }
+      renderRow(key);
+    } else if (st.open) {
+      renderRow(key);
+    }
+    apply(key);
+  };
+
+  window.advancedSearchClear = function(key) {
+    const st = ensure(key);
+    Object.keys(st.selected || {}).forEach(f => { if (st.selected[f]) st.selected[f].clear(); });
+    if (st.open) renderRow(key);
+    apply(key);
   };
 
   window.advancedSearchRefresh = function(key) {

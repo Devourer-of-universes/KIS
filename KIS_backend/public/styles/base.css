@@ -2317,9 +2317,7 @@ table td{
     border-color: color-mix(in srgb, var(--c_acc) 35%, var(--c_border));
     background: var(--c_acchalf);
 }
-    border-color: color-mix(in srgb, var(--c_acc) 35%, var(--c_border));
-    background: var(--c_acchalf);
-}
+
 
 /* ----- Основная область Ганта ----- */
 .gantt-chart-container {
@@ -3531,7 +3529,7 @@ table td{
     background: rgba(168, 85, 247, 1);
 }
 .notification-item[data-category="system"] .notification-icon {
-    background: rgba(100, 116, 139, 1);
+    background: var(--c_acc);
 }
 .notification-item[data-category="birthday"] .notification-icon {
     background: rgba(244, 114, 182, 1);
@@ -4126,6 +4124,16 @@ table td{
     margin-bottom: 24px;
     padding-bottom: 16px;
     border-bottom: 2px solid var(--c_acchalf);
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.templates-manager-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    min-width: 0;
 }
 
 .templates-manager-header h2 {
@@ -4133,6 +4141,14 @@ table td{
     font-size: 20px;
     font-weight: 600;
     color: var(--c_bg_txt);
+}
+
+.templates-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    white-space: nowrap;
 }
 
 .templates-manager-actions {
@@ -5378,7 +5394,7 @@ table td{
 .tasks-table .progress-bar .progress-fill {
     height: 100%;
     border-radius: 4px;
-    background: var(--c_surf);
+    background: var(--c_acc);
     transition: width 0.3s;
 }
 
@@ -5681,20 +5697,38 @@ table td{
 
 .task-modal-close { /* unified in main.css */ }
 
+.task-user-select {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.task-user-select .task-input {
+    flex: 1;
+    min-width: 0;
+}
+
 .task-user-select .btn-select {
-    padding: 8px 12px;
-    border: 1px solid var(--c_surf_txt);
-    border-radius: 4px;
-    background: var(--c_bg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    min-width: 42px;
+    min-height: 36px;
+    padding: 8px 10px;
+    border: 1px solid var(--c_acc);
+    border-radius: 10px;
+    background: var(--c_acc);
     cursor: pointer;
-    color: var(--c_surf_txt);
-    transition: all 0.2s;
+    color: var(--c_on_accent);
+    transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
 }
 
 .task-user-select .btn-select:hover {
-    border-color: var(--c_acc);
-    color: var(--c_bg_txt);
-    background: var(--c_acchalf);
+    border-color: var(--c_brightacc);
+    background: var(--c_brightacc);
+    color: var(--c_on_accent);
+    box-shadow: 0 0 0 3px var(--c_acchalf);
 }
 
 /* ----- Теги наблюдателей ----- */
@@ -7889,6 +7923,8 @@ table td{
 .dashboard-hero-meta { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 10px; color: var(--c_surf_txt); font-size: 14px; }
 .dashboard-hero-meta .badge.role-badge { margin: 0; }
 .dashboard-hero-meta-dot { opacity: .5; }
+.dashboard-hero-actions { display: flex; align-items: flex-start; justify-content: flex-end; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+.dashboard-hero-action-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; white-space: nowrap; }
 .dashboard-hero-progress { background: color-mix(in srgb, var(--c_bg) 72%, var(--c_surf)); border: 1px solid var(--ui-border, rgba(0,0,0,.08)); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
 .dashboard-hero-progress-head { display:flex; justify-content:space-between; gap:12px; font-size:13px; color:var(--c_surf_txt); font-weight:600; }
 .dashboard-hero-progress .stat-block-bar { height: 10px; background: var(--c_bg); border-radius: 999px; overflow: hidden; }
@@ -7949,7 +7985,7 @@ table td{
 .notifications-card .notification-item.unread { background: color-mix(in srgb, var(--c_acchalf) 28%, var(--c_surf)); }
 .notifications-card .notification-item.unread::before { content:''; position:absolute; left:0; top:10px; bottom:10px; width:3px; border-radius:3px; background: var(--c_acc); }
 .notifications-card .notification-icon { width:36px; height:36px; min-width:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; background: color-mix(in srgb, var(--c_acc) 10%, var(--c_bg)); border:1px solid var(--ui-border, rgba(0,0,0,.06)); }
-.notifications-card .notification-icon img { width:18px; height:18px; object-fit:contain; filter: var(--icon-filter-content, none); }
+.notifications-card .notification-icon img { width:18px; height:18px; object-fit:contain; }
 .notifications-card .notification-content { min-width:0; flex:1; display:flex; flex-direction:column; gap:4px; }
 .notifications-card .notification-header { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
 .notifications-card .notification-title { font-size:13px; font-weight:600; color:var(--c_bg_txt); line-height:1.35; }
@@ -7972,10 +8008,15 @@ table td{
 /* Stats card in split */
 .stat-dashcard .card-body { padding: 12px; max-height:none; }
 .stat-dashcard .stat-grid { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:8px; }
-.stat-dashcard .stat-item { background: color-mix(in srgb, var(--c_bg) 55%, var(--c_surf)); border:1px solid var(--ui-border, rgba(0,0,0,.05)); border-radius:12px; padding:10px; gap:8px; }
-.stat-dashcard .stat-item-icon { width:32px; height:32px; border-radius:9px; }
-.stat-dashcard .stat-value { font-size:17px; }
+.stat-dashcard .stat-item { display:flex; align-items:center; background: color-mix(in srgb, var(--c_bg) 55%, var(--c_surf)); border:1px solid var(--ui-border, rgba(0,0,0,.05)); border-radius:12px; padding:10px; gap:8px; min-width:0; }
+.stat-dashcard .stat-item-icon { width:32px; height:32px; min-width:32px; border-radius:9px; display:flex; align-items:center; justify-content:center; flex:0 0 32px; }
+.stat-dashcard .stat-item-icon img { width:20px; height:20px; object-fit:contain; display:block; }
+.stat-dashcard .stat-item-info { display:flex; flex-direction:column; min-width:0; }
+.stat-dashcard .stat-value { font-size:17px; line-height:1.1; }
 .stat-dashcard .stat-label { font-size:10px; line-height:1.25; white-space:normal; }
+.stat-dashcard .stat-item-clickable { cursor: pointer; text-align: left; width: 100%; font: inherit; color: inherit; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease, background-color .12s ease; }
+.stat-dashcard .stat-item-clickable:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--c_acc) 35%, var(--ui-border, rgba(0,0,0,.08))); box-shadow: 0 6px 14px rgba(0,0,0,.06); }
+.stat-dashcard .stat-item-clickable:focus-visible { outline: 2px solid var(--c_acc); outline-offset: 2px; }
 .stat-period { font-size:12px; color:var(--c_surf_txt); }
 
 /* Department */
@@ -8013,10 +8054,7 @@ table td{
     .notifications-card .notification-item { padding-right: 36px; }
     .stat-dashcard .stat-grid { grid-template-columns: 1fr; }
 }
-2px; }
-    .notifications-card .notification-item { padding-right: 36px; }
-    .stat-dashcard .stat-grid { grid-template-columns: 1fr; }
-}
+
 
 /* =====================================================
    РАСШИРЕННЫЙ ПОИСК ПО ТАБЛИЦАМ

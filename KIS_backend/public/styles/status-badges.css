@@ -102,7 +102,8 @@
 /* Ошибка / отмена */
 .status-badge.cancelled, .status-badge.status-cancelled, .status-badge.critical, .status-badge.overdue, .status-badge.blocked, .status-badge.status-blocked, .status-badge.rejected,
 .task-status-badge.status-cancelled, .task-status-badge.cancelled,
-.task-view-badge.status-cancelled,
+.task-status-badge.status-overdue, .task-status-badge.overdue,
+.task-view-badge.status-cancelled, .task-view-badge.status-overdue,
 .doc-status-badge.cancelled, .doc-status-badge.rejected,
 .doc-editor-status-badge.cancelled,
 .doc-view-status-badge.cancelled,

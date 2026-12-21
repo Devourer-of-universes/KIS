@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>404 — Страница не найдена</title>
+  <link rel="icon" href="../materials/logo+fon.svg">
+  <link rel="stylesheet" href="../styles/main.css">
+  <link rel="stylesheet" href="../styles/error-pages.css">
+  <script>
+    (function () {
+      var t = localStorage.getItem('theme');
+      if (t !== 'dark' && t !== 'light') {
+        t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+</head>
+<body class="error-page">
+  <main class="error-card" role="main">
+    <div class="error-mascot" aria-hidden="true">
+      <img src="../materials/cat_right.png" alt="" style="width:min(260px,100%);height:auto;display:block;object-fit:contain;">
+    </div>
+    <div class="error-content">
+      <p class="error-kicker">Корпоративная система</p>
+      <p class="error-code">404</p>
+      <h1 class="error-title">Страница не найдена</h1>
+      <p class="error-message">Такой страницы в системе нет или она была перенесена. Проверьте адрес или вернитесь на главную страницу.</p>
+      <div class="error-bubble">
+        <span class="error-bubble-label">Кот-системник говорит</span>
+        <div>Я обнюхал каждый уголок сервера, но этой страницы здесь нет. Давайте вернёмся туда, где всё на месте.</div>
+      </div>
+      <div class="error-actions">
+        <a class="error-btn error-btn-primary" href="/html/base.html">На главную</a>
+        <a class="error-btn" href="/html/login.html">К странице входа</a>
+      </div>
+      <p class="error-details">Если вы попали сюда по кнопке внутри системы, сообщите администратору.</p>
+    </div>
+  </main>
+</body>
+</html>

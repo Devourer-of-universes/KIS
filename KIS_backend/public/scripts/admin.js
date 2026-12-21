@@ -1819,7 +1819,7 @@ function renderUsersTable(users) {
                     <strong>${escapeHtml(user.surname)} ${escapeHtml(user.name)}</strong>
                     ${user.patronymic ? ` ${escapeHtml(user.patronymic)}` : ''}
                     <br><small style="color:#999;">@${escapeHtml(user.username)}</small>
-                    ${isSuperAdminUser ? '<span class="role-badge super-admin">Супер-админ</span>' : ''}
+                    ${isSuperAdminUser ? '<span class="role-badge super-admin">Суперадминистратор</span>' : ''}
                 </td>
                 <td>${escapeHtml(user.post_name || '-')}</td>
                 <td>${escapeHtml(user.department_name || '-')}</td>
@@ -2201,7 +2201,7 @@ function renderRolesCards() {
     const canDeleteRoles = hasPermission('roles', 'delete');
     
     container.innerHTML = rolesList.map(role => {
-        const isSystem = role.id === 1 || role.id === 2;
+        const isSystem = role.id === 1;
         const roleIcon = getRoleIcon(role.name);
         
         return `
@@ -2211,7 +2211,7 @@ function renderRolesCards() {
                         <div class="role-card-icon">${roleIcon}</div>
                         <h3>${escapeHtml(role.name)}</h3>
                     </div>
-                    ${isSystem ? '<span class="role-card-badge">Системная</span>' : ''}
+                    ${isSystem ? '<span class="role-card-badge">Системная роль</span>' : ''}
                 </div>
                 <div class="role-card-desc">
                     ${getRoleDescription(role.name, role.permissions)}
@@ -2312,6 +2312,12 @@ function openRoleModal(roleId = null) {
         form.reset();
         resetPermissions();
         currentEditingRoleId = null;
+        const saveBtn = document.querySelector('#roleEditorForm button[type="submit"], #saveRoleBtn');
+        if (saveBtn) { saveBtn.style.display = ''; saveBtn.disabled = false; }
+        const codeField = document.getElementById('roleCode');
+        if (codeField) codeField.disabled = false;
+        document.getElementById('roleName').disabled = false;
+        document.getElementById('roleDescription').disabled = false;
     }
     
     openDocSingleModal('roleEditorModal');
@@ -2330,7 +2336,7 @@ function openRoleModal(roleId = null) {
         const data = await response.json();
         const role = data.role;
         
-        const isSystem = role.id === 1 || role.id === 2;
+        const isSystem = role.id === 1;
         
         document.getElementById('roleName').value = role.name;
         document.getElementById('roleCode').value = role.code || role.name.toLowerCase().replace(/\s/g, '_');
@@ -2371,10 +2377,13 @@ function openRoleModal(roleId = null) {
         setRoleField('roleIsSystem', 'checked', role.is_system || false);
         setRoleField('rolePriority', 'value', role.priority || 'medium');
         
-        // Для системных ролей скрываем кнопку сохранения
-        const saveBtn = document.querySelector('#roleEditorForm button[type="submit"]');
+        // Для системной роли (суперадминистратор) скрываем сохранение
+        const saveBtn = document.querySelector('#roleEditorForm button[type="submit"], #saveRoleBtn');
+        const codeField = document.getElementById('roleCode');
+        if (codeField) codeField.disabled = isSystem || !!roleId; // код не редактируем после создания
         if (saveBtn) {
-            saveBtn.style.display = isSystem ? 'none' : 'block';
+            saveBtn.style.display = isSystem ? 'none' : '';
+            saveBtn.disabled = !!isSystem;
         }
         
     } catch (error) {
@@ -2443,13 +2452,8 @@ function getRoleFormData() {
     });
     
     return {
-        name: document.getElementById('roleName').value,
-        code: document.getElementById('roleCode').value,
-        description: document.getElementById('roleDescription').value,
-        permissions: permissions,
-        admin_panel: getRoleCheckbox('adminPanelAccess', permissions.admin_panel?.access === true || permissions.admin_panel === true),
-        is_default: getRoleCheckbox('roleIsDefault'),
-        is_system: getRoleCheckbox('roleIsSystem')
+        name: document.getElementById('roleName').value.trim(),
+        permissions: permissions
     };
 }
 
@@ -2487,8 +2491,8 @@ document.getElementById('roleEditorForm')?.addEventListener('submit', async func
     
     const formData = getRoleFormData();
     
-    if (!formData.name || !formData.code) {
-        showToast('Заполните название и код роли', 'error');
+    if (!formData.name) {
+        showToast('Заполните название роли', 'error');
         return;
     }
     
@@ -2497,7 +2501,7 @@ document.getElementById('roleEditorForm')?.addEventListener('submit', async func
         let response;
         
         if (document.getElementById('roleEditorModal')?.dataset.isSuperAdmin === '1') {
-            showToast('Роль супер-админа нельзя изменять', 'error');
+            showToast('Системную роль суперадминистратора нельзя изменять', 'error');
             return;
         }
         if (currentEditingRoleId) {

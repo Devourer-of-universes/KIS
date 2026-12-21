@@ -33,7 +33,7 @@ function normalizePermissions(input) {
     const clean = {};
     for (const [key, value] of Object.entries(input)) {
         if (Array.isArray(value)) throw new Error('Массивы в правах не допускаются');
-        if (typeof value === 'boolean' || ['all', 'own', 'view', 'edit', 'create', 'delete', 'manage'].includes(value)) {
+        if (typeof value === 'boolean' || ['all', 'own', 'department', 'none', 'view', 'edit', 'create', 'delete', 'manage'].includes(value)) {
             clean[key] = value;
         } else if (value && typeof value === 'object') {
             clean[key] = normalizePermissions(value);
@@ -213,14 +213,13 @@ router.post('/users', authMiddleware, adminPanelAccess, checkPermission('users',
         const birthdayNormalized = validateBirthday(birthday);
         const startDateNormalized = parseDateOnly(startDate, 'дата начала работы');
 
-        if (Number(roleId) === 1 && req.user?.is_super_admin !== true) {
-            return res.status(403).json({ error: 'Создавать администраторов может только супер-администратор' });
+        // Суперадминистратор — только один системный пользователь (role_id=1)
+        if (Number(roleId) === 1) {
+            return res.status(403).json({ error: 'Роль суперадминистратора может быть только у одного системного пользователя' });
         }
-        if (Number(roleId) === 1 || req.user?.is_super_admin !== true) {
-            const roleCheck = await query(`SELECT id FROM roles WHERE id = $1`, [roleId]);
-            if (roleCheck.rows.length === 0) {
-                return res.status(400).json({ error: 'Роль не найдена' });
-            }
+        const roleCheck = await query(`SELECT id FROM roles WHERE id = $1`, [roleId]);
+        if (roleCheck.rows.length === 0) {
+            return res.status(400).json({ error: 'Роль не найдена' });
         }
         
         // Проверка уникальности
@@ -331,12 +330,17 @@ router.put('/users/:id', authMiddleware, adminPanelAccess, checkPermission('user
             if (parseInt(id) === currentUser.id) {
                 return res.status(403).json({ error: 'Нельзя изменять свою роль' });
             }
-            if (Number(roleId) === 1 && currentUser.is_super_admin !== true) {
-                return res.status(403).json({ error: 'Назначать администраторов может только супер-администратор' });
-            }
-            const roleCheck = await query(`SELECT id FROM roles WHERE id = $1`, [roleId]);
-            if (roleCheck.rows.length === 0) {
-                return res.status(400).json({ error: 'Роль не найдена' });
+            // Суперадминистратор — только один системный пользователь
+            if (Number(roleId) === 1) {
+                const target = await query(`SELECT is_super_admin FROM users WHERE id = $1`, [id]);
+                if (!target.rows[0]?.is_super_admin) {
+                    return res.status(403).json({ error: 'Роль суперадминистратора может быть только у одного системного пользователя' });
+                }
+            } else {
+                const roleCheck = await query(`SELECT id FROM roles WHERE id = $1`, [roleId]);
+                if (roleCheck.rows.length === 0) {
+                    return res.status(400).json({ error: 'Роль не найдена' });
+                }
             }
         }
         
@@ -509,7 +513,7 @@ router.put('/roles/:id', superAdminMiddleware, async (req, res) => {
         const { name, permissions } = req.body;
 
         if (Number(id) === 1) {
-            return res.status(403).json({ error: 'Системную роль администратора нельзя изменять' });
+            return res.status(403).json({ error: 'Системную роль суперадминистратора нельзя изменять' });
         }
         
         const updates = [];
@@ -548,7 +552,7 @@ router.delete('/roles/:id', superAdminMiddleware, async (req, res) => {
         const { id } = req.params;
 
         if (Number(id) === 1) {
-            return res.status(403).json({ error: 'Системную роль администратора нельзя удалить' });
+            return res.status(403).json({ error: 'Системную роль суперадминистратора нельзя удалить' });
         }
         
         // Проверяем, есть ли пользователи с этой ролью

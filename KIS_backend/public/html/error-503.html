@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>503 — Идут технические работы</title>
+  <link rel="icon" href="../materials/logo+fon.svg">
+  <link rel="stylesheet" href="../styles/main.css">
+  <link rel="stylesheet" href="../styles/error-pages.css">
+  <script>
+    (function () {
+      var t = localStorage.getItem('theme');
+      if (t !== 'dark' && t !== 'light') {
+        t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+</head>
+<body class="error-page">
+  <main class="error-card" role="main">
+    <div class="error-mascot" aria-hidden="true">
+      <img src="../materials/cat_right.png" alt="" style="width:min(260px,100%);height:auto;display:block;object-fit:contain;">
+    </div>
+    <div class="error-content">
+      <p class="error-kicker">Корпоративная система</p>
+      <p class="error-code">503</p>
+      <h1 class="error-title">Идут технические работы</h1>
+      <p class="error-message">Система временно недоступна из-за обслуживания или обновления. Обычно это занимает немного времени.</p>
+      <div class="error-bubble">
+        <span class="error-bubble-label">Кот-системник говорит</span>
+        <div>Я навожу порядок на сервере: раскладываю провода и протираю лампочки. Скоро всё снова заработает.</div>
+      </div>
+      <div class="error-actions">
+        <a class="error-btn error-btn-primary" href="/html/login.html">Попробовать войти</a>
+        <button type="button" class="error-btn" onclick="window.location.reload()">Проверить снова</button>
+      </div>
+      <p class="error-details">Если доступ не появился спустя продолжительное время, свяжитесь с администратором.</p>
+    </div>
+  </main>
+</body>
+</html>

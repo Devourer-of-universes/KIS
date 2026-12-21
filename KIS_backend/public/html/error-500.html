@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>500 — Что-то пошло не так</title>
+  <link rel="icon" href="../materials/logo+fon.svg">
+  <link rel="stylesheet" href="../styles/main.css">
+  <link rel="stylesheet" href="../styles/error-pages.css">
+  <script>
+    (function () {
+      var t = localStorage.getItem('theme');
+      if (t !== 'dark' && t !== 'light') {
+        t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+</head>
+<body class="error-page">
+  <main class="error-card" role="main">
+    <div class="error-mascot" aria-hidden="true">
+      <img src="../materials/cat_right.png" alt="" style="width:min(260px,100%);height:auto;display:block;object-fit:contain;">
+    </div>
+    <div class="error-content">
+      <p class="error-kicker">Корпоративная система</p>
+      <p class="error-code">500</p>
+      <h1 class="error-title">Что-то пошло не так</h1>
+      <p class="error-message">При обработке запроса произошла внутренняя ошибка. Мы уже получили сигнал и разберёмся с причиной.</p>
+      <div class="error-bubble">
+        <span class="error-bubble-label">Кот-системник говорит</span>
+        <div>Я споткнулся о провод на сервере. Ничего страшного — попробуйте обновить страницу чуть позже.</div>
+      </div>
+      <div class="error-actions">
+        <a class="error-btn error-btn-primary" href="/html/base.html">На главную</a>
+        <button type="button" class="error-btn" onclick="window.location.reload()">Обновить страницу</button>
+      </div>
+      <p class="error-details">Если ошибка повторяется, передайте администратору время и действие, после которого она появилась.</p>
+    </div>
+  </main>
+</body>
+</html>

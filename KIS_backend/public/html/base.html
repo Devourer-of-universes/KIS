@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -98,28 +98,33 @@
             <div class="base-content">
                 <section class="base-section" id="base-section-dashboard">
                     <div class="dashboard-shell">
-                        <div class="dashboard-hero dashboard-card">
-                            <div class="dashboard-hero-main">
-                                <div class="profile-avatar-large dashboard-hero-avatar">
-                                    <img src="../materials/avatar_for_profile.png" alt="avatar" id="profileAvatar">
-                                    <div class="profile-avatar-status" id="profileStatus"></div>
-                                </div>
-                                <div class="dashboard-hero-info">
-                                    <p class="dashboard-hero-kicker">Рабочее пространство</p>
-                                    <h1 class="dashboard-hero-name" id="profileFullName">Загрузка...</h1>
-                                    <div class="dashboard-hero-meta">
-                                        <span class="badge role-badge" id="profileRole">Пользователь</span>
-                                        <span class="dashboard-hero-meta-item" id="profilePosition">Должность не указана</span>
-                                        <span class="dashboard-hero-meta-dot" aria-hidden="true"></span>
-                                        <span class="dashboard-hero-meta-item" id="profileDepartment">Отдел не указан</span>
+                        <div class="dashboard-top-row">
+                            <div class="dashboard-hero dashboard-card">
+                                <div class="dashboard-hero-top">
+                                    <div class="dashboard-hero-main">
+                                        <div class="profile-avatar-large dashboard-hero-avatar">
+                                            <img src="../materials/avatar_for_profile.png" alt="avatar" id="profileAvatar">
+                                            <div class="profile-avatar-status" id="profileStatus"></div>
+                                        </div>
+                                        <div class="dashboard-hero-info">
+                                            <p class="dashboard-hero-kicker">Рабочее пространство</p>
+                                            <h1 class="dashboard-hero-name" id="profileFullName">Загрузка...</h1>
+                                            <p class="dashboard-hero-subtitle">Обзор задач, уведомлений и активности за сегодня.</p>
+                                            <div class="dashboard-hero-meta">
+                                                <span class="badge role-badge" id="profileRole">Пользователь</span>
+                                                <span class="dashboard-hero-meta-item" id="profilePosition">Должность не указана</span>
+                                                <span class="dashboard-hero-meta-dot" aria-hidden="true"></span>
+                                                <span class="dashboard-hero-meta-item" id="profileDepartment">Отдел не указан</span>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                            <div class="dashboard-hero-actions">
-                                <button type="button" class="buttonbase btn-outline dashboard-hero-action-btn" id="dashboardOpenTemplatesBtn">
-                                    <img src="../materials/icons8-шаблон-64.png" class="ui-icon ui-icon-sm" alt="">
-                                    <span>Мои шаблоны</span>
-                                </button>
+                                <div class="dashboard-hero-actions">
+                                    <button type="button" class="buttonbase btn-outline dashboard-hero-action-btn" id="dashboardOpenTemplatesBtn">
+                                        <img src="../materials/icons8-шаблон-64.png" class="ui-icon ui-icon-sm" alt="">
+                                        <span>Мои шаблоны</span>
+                                    </button>
+                                </div>
                             </div>
                             <div class="dashboard-card attention-card" id="attentionCard" style="display: none;">
                                 <div class="card-header">
@@ -141,12 +146,12 @@
                                     </div>
                                     <div class="card-body">
                                         <div class="stat-grid">
-                                            <button type="button" class="stat-item stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('overdue')"><div class="stat-item-icon"><img src="../materials/icons8-время-96.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="taskStatsOverdue">0</span><span class="stat-label">Просрочено</span></div></button>
-                                            <button type="button" class="stat-item stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('today')"><div class="stat-item-icon"><img src="../materials/icons8-календарь-96.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="taskStatsToday">0</span><span class="stat-label">Срок сегодня</span></div></button>
-                                            <button type="button" class="stat-item stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('activeTasks')"><div class="stat-item-icon"><img src="../materials/icons8-задача-90.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="taskStatsActive">0</span><span class="stat-label">В работе</span></div></button>
-                                            <button type="button" class="stat-item stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('pendingTasks')"><div class="stat-item-icon"><img src="../materials/icons8-обновить-96.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="taskStatsPending">0</span><span class="stat-label">Ожидают</span></div></button>
-                                            <button type="button" class="stat-item stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('completedTasks')"><div class="stat-item-icon"><img src="../materials/icons8-галочка-96.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="taskStatsCompleted">0</span><span class="stat-label">Выполнено</span></div></button>
-                                            <button type="button" class="stat-item stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('allTasks')"><div class="stat-item-icon"><img src="../materials/icons8-папка-96.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="taskStatsAll">0</span><span class="stat-label">Всего задач</span></div></button>
+                                            <button type="button" class="stat-item stat-item-clickable stat-tone-danger" onclick="window.openDashboardStat && window.openDashboardStat('overdue')"><div class="stat-item-icon"><img src="../materials/icons8-время-96.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="taskStatsOverdue">0</span><span class="stat-label">Просрочено</span></div></button>
+                                            <button type="button" class="stat-item stat-item-clickable stat-tone-warning" onclick="window.openDashboardStat && window.openDashboardStat('today')"><div class="stat-item-icon"><img src="../materials/icons8-календарь-96.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="taskStatsToday">0</span><span class="stat-label">Срок сегодня</span></div></button>
+                                            <button type="button" class="stat-item stat-item-clickable stat-tone-info" onclick="window.openDashboardStat && window.openDashboardStat('activeTasks')"><div class="stat-item-icon"><img src="../materials/icons8-задача-90.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="taskStatsActive">0</span><span class="stat-label">В работе</span></div></button>
+                                            <button type="button" class="stat-item stat-item-clickable stat-tone-accent" onclick="window.openDashboardStat && window.openDashboardStat('pendingTasks')"><div class="stat-item-icon"><img src="../materials/icons8-обновить-96.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="taskStatsPending">0</span><span class="stat-label">Ожидают</span></div></button>
+                                            <button type="button" class="stat-item stat-item-clickable stat-tone-success" onclick="window.openDashboardStat && window.openDashboardStat('completedTasks')"><div class="stat-item-icon"><img src="../materials/icons8-галочка-96.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="taskStatsCompleted">0</span><span class="stat-label">Выполнено</span></div></button>
+                                            <button type="button" class="stat-item stat-item-clickable stat-tone-neutral" onclick="window.openDashboardStat && window.openDashboardStat('allTasks')"><div class="stat-item-icon"><img src="../materials/icons8-папка-96.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="taskStatsAll">0</span><span class="stat-label">Всего задач</span></div></button>
                                         </div>
                                     </div>
                                 </div>
@@ -214,12 +219,12 @@
                                         </div>
                                         <div class="card-body">
                                             <div class="stat-grid">
-                                                <button type="button" class="stat-item stat-item-tasks stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('tasks')"><div class="stat-item-icon"><img src="../materials/icons8-задача-90.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="statsTasksDup">0</span><span class="stat-label">Задач в работе</span></div></button>
-                                                <button type="button" class="stat-item stat-item-completed stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('completed')"><div class="stat-item-icon"><img src="../materials/icons8-галочка-96.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="statsCompletedDup">0</span><span class="stat-label">Выполнено</span></div></button>
-                                                <button type="button" class="stat-item stat-item-docs stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('docs')"><div class="stat-item-icon"><img src="../materials/icons8-документ-100.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="statsDocsDup">0</span><span class="stat-label">Документов</span></div></button>
-                                                <button type="button" class="stat-item stat-item-processes stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('processes')"><div class="stat-item-icon"><img src="../materials/icons8-процесс-96.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="statsProcesses">0</span><span class="stat-label">Процессов</span></div></button>
-                                                <button type="button" class="stat-item stat-item-chats stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('chats')"><div class="stat-item-icon"><img src="../materials/icons8-чат-100.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="statsChats">0</span><span class="stat-label">Чатов</span></div></button>
-                                                <button type="button" class="stat-item stat-item-unread stat-item-clickable" onclick="window.openDashboardStat && window.openDashboardStat('unread')"><div class="stat-item-icon"><img src="../materials/icons8-уведомление-100.png" alt="" style="width: 20px;"></div><div class="stat-item-info"><span class="stat-value" id="statsUnreadDup">0</span><span class="stat-label">Непрочитано</span></div></button>
+                                                <button type="button" class="stat-item stat-item-tasks stat-item-clickable stat-tone-info" onclick="window.openDashboardStat && window.openDashboardStat('tasks')"><div class="stat-item-icon"><img src="../materials/icons8-задача-90.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="statsTasksDup">0</span><span class="stat-label">Задач в работе</span></div></button>
+                                                <button type="button" class="stat-item stat-item-completed stat-item-clickable stat-tone-success" onclick="window.openDashboardStat && window.openDashboardStat('completed')"><div class="stat-item-icon"><img src="../materials/icons8-галочка-96.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="statsCompletedDup">0</span><span class="stat-label">Выполнено</span></div></button>
+                                                <button type="button" class="stat-item stat-item-docs stat-item-clickable stat-tone-violet" onclick="window.openDashboardStat && window.openDashboardStat('docs')"><div class="stat-item-icon"><img src="../materials/icons8-документ-100.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="statsDocsDup">0</span><span class="stat-label">Документов</span></div></button>
+                                                <button type="button" class="stat-item stat-item-processes stat-item-clickable stat-tone-teal" onclick="window.openDashboardStat && window.openDashboardStat('processes')"><div class="stat-item-icon"><img src="../materials/icons8-процесс-96.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="statsProcesses">0</span><span class="stat-label">Процессов</span></div></button>
+                                                <button type="button" class="stat-item stat-item-chats stat-item-clickable stat-tone-accent" onclick="window.openDashboardStat && window.openDashboardStat('chats')"><div class="stat-item-icon"><img src="../materials/icons8-чат-100.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="statsChats">0</span><span class="stat-label">Чатов</span></div></button>
+                                                <button type="button" class="stat-item stat-item-unread stat-item-clickable stat-tone-warning" onclick="window.openDashboardStat && window.openDashboardStat('unread')"><div class="stat-item-icon"><img src="../materials/icons8-уведомление-100.png" alt=""></div><div class="stat-item-info"><span class="stat-value" id="statsUnreadDup">0</span><span class="stat-label">Непрочитано</span></div></button>
                                             </div>
                                         </div>
                                     </div>

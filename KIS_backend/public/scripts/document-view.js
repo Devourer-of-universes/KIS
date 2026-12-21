@@ -581,35 +581,72 @@ function renderDocViewActions(doc) {
         deleteBtn.onclick = () => deleteDocView();
     }
     
-    // --- Одобрить / Отклонить (только если текущий шаг — мой) ---
+    // --- Одобрить / Отклонить / Подписать (только если текущий шаг — мой) ---
     if (doc.status === 'on_approval' && isCurrentStepMine(doc)) {
-        // Кнопка "Одобрить"
-        const approveBtn = document.createElement('button');
-        approveBtn.id = 'docViewApproveBtn';
-        approveBtn.className = 'buttonbase';
-        approveBtn.style.background = '#10b981';
-        approveBtn.innerHTML = '<img src="../materials/icons8-успех-96.png" class="ui-icon ui-icon-inline" alt=""> Одобрить';
-        approveBtn.onclick = () => openApproveModal(doc.id);
-        
-        // Кнопка "Отклонить"
-        const rejectBtn = document.createElement('button');
-        rejectBtn.id = 'docViewRejectBtn';
-        rejectBtn.className = 'buttonbase';
-        rejectBtn.style.background = '#dc3545';
-        rejectBtn.innerHTML = '<img src="../materials/icons8-cancel-96.png" class="ui-icon ui-icon-inline" alt=""> Отклонить';
-        rejectBtn.onclick = () => openRejectModal(doc.id);
-        
-        // Вставляем ПЕРЕД кнопкой удаления
-        if (deleteBtn) {
-            headerRight.insertBefore(approveBtn, deleteBtn);
-            headerRight.insertBefore(rejectBtn, deleteBtn);
+        const currentStep = getCurrentPendingStep(doc);
+        const isSignatureStep = currentStep?.type === 'signature';
+
+        if (isSignatureStep) {
+            const signBtn = document.createElement('button');
+            signBtn.id = 'docViewApproveBtn';
+            signBtn.className = 'buttonbase';
+            signBtn.style.background = '#10b981';
+            signBtn.innerHTML = '<img src="../materials/icons8-карандаш-96.png" class="ui-icon ui-icon-inline" alt=""> Подписать';
+            signBtn.onclick = () => openSignModal(doc.id, 'simple');
+
+            const signCadesBtn = document.createElement('button');
+            signCadesBtn.id = 'docViewCryptoProSignBtn';
+            signCadesBtn.className = 'buttonbase btn-outline';
+            signCadesBtn.innerHTML = 'Подписать ЭЦП';
+            signCadesBtn.title = 'Подписание через КриптоПро (заготовка)';
+            signCadesBtn.onclick = () => openSignModal(doc.id, 'cryptopro');
+
+            const rejectBtn = document.createElement('button');
+            rejectBtn.id = 'docViewRejectBtn';
+            rejectBtn.className = 'buttonbase';
+            rejectBtn.style.background = '#dc3545';
+            rejectBtn.innerHTML = '<img src="../materials/icons8-cancel-96.png" class="ui-icon ui-icon-inline" alt=""> Отклонить';
+            rejectBtn.onclick = () => openRejectModal(doc.id);
+
+            if (deleteBtn) {
+                headerRight.insertBefore(signBtn, deleteBtn);
+                headerRight.insertBefore(signCadesBtn, deleteBtn);
+                headerRight.insertBefore(rejectBtn, deleteBtn);
+            } else {
+                headerRight.appendChild(signBtn);
+                headerRight.appendChild(signCadesBtn);
+                headerRight.appendChild(rejectBtn);
+            }
         } else {
-            headerRight.appendChild(approveBtn);
-            headerRight.appendChild(rejectBtn);
+            // Кнопка "Одобрить"
+            const approveBtn = document.createElement('button');
+            approveBtn.id = 'docViewApproveBtn';
+            approveBtn.className = 'buttonbase';
+            approveBtn.style.background = '#10b981';
+            approveBtn.innerHTML = '<img src="../materials/icons8-успех-96.png" class="ui-icon ui-icon-inline" alt=""> Одобрить';
+            approveBtn.onclick = () => openApproveModal(doc.id);
+
+            // Кнопка "Отклонить"
+            const rejectBtn = document.createElement('button');
+            rejectBtn.id = 'docViewRejectBtn';
+            rejectBtn.className = 'buttonbase';
+            rejectBtn.style.background = '#dc3545';
+            rejectBtn.innerHTML = '<img src="../materials/icons8-cancel-96.png" class="ui-icon ui-icon-inline" alt=""> Отклонить';
+            rejectBtn.onclick = () => openRejectModal(doc.id);
+
+            // Вставляем ПЕРЕД кнопкой удаления
+            if (deleteBtn) {
+                headerRight.insertBefore(approveBtn, deleteBtn);
+                headerRight.insertBefore(rejectBtn, deleteBtn);
+            } else {
+                headerRight.appendChild(approveBtn);
+                headerRight.appendChild(rejectBtn);
+            }
         }
     }
 }
- async function archiveDocument(docId) {
+
+async function archiveDocument(docId) {
     if (!await uiConfirm('Переместить документ в архив? После этого он станет неактивным.')) return;
     
     try {
@@ -1883,3 +1920,168 @@ window.openRejectModal = openRejectModal;
 window.closeRejectModal = closeRejectModal;
 window.getCurrentPendingStep = getCurrentPendingStep;
 window.isCurrentStepMine = isCurrentStepMine;
+
+// =====================================================
+// ПОДПИСАНИЕ (простая подпись + заготовка КриптоПро)
+// =====================================================
+
+function closeSignModal() {
+    document.getElementById('signDocModal')?.remove();
+}
+
+async function openSignModal(docId, mode = 'simple') {
+    closeSignModal();
+    const modal = document.createElement('div');
+    modal.id = 'signDocModal';
+    modal.className = 'modal show';
+    modal.innerHTML = `
+        <div class="modal-overlay" onclick="closeSignModal()"></div>
+        <div class="modal-content" style="max-width: 640px;">
+            <div class="modal-header">
+                <h3>${mode === 'cryptopro' ? 'Подписание ЭЦП (КриптоПро)' : 'Подписание документа'}</h3>
+                <button class="modal-close" onclick="closeSignModal()"><img src="../materials/icons8-закрыть-96.png" class="ui-icon ui-icon-sm" alt="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <div id="signModalStatus" style="margin-bottom:12px; color:var(--c_surf_txt); font-size:13px;">Загрузка данных...</div>
+                <div class="sa-field" style="margin-bottom:12px;">
+                    <label class="sa-label">Комментарий</label>
+                    <textarea id="signComment" class="sa-textarea" rows="3" placeholder="Комментарий к подписи (необязательно)"></textarea>
+                </div>
+                <div id="signCryptoProFields" style="display:none;">
+                    <div class="sa-field" style="margin-bottom:10px;">
+                        <label class="sa-label">CMS/CAdES подпись (Base64) *</label>
+                        <textarea id="signCmsData" class="sa-textarea" rows="6" placeholder="Вставьте подпись, полученную из CryptoPro Browser Plug-in"></textarea>
+                        <small style="display:block;margin-top:6px;color:var(--c_surf_txt);">Заготовка: подпись формируется на стороне клиента (плагин CryptoPro). Сервер принимает контейнер и сохраняет его.</small>
+                    </div>
+                    <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                        <div class="sa-field">
+                            <label class="sa-label">Владелец сертификата</label>
+                            <input id="signCertSubject" class="sa-input" type="text" placeholder="CN=...">
+                        </div>
+                        <div class="sa-field">
+                            <label class="sa-label">Серийный номер</label>
+                            <input id="signCertSerial" class="sa-input" type="text" placeholder="Серийный номер">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="buttonbase" onclick="closeSignModal()">Отмена</button>
+                <button class="buttonbase" id="confirmSignBtn" style="background:#10b981;">${mode === 'cryptopro' ? 'Отправить ЭЦП' : 'Подписать'}</button>
+            </div>
+        </div>`;
+    document.body.appendChild(modal);
+
+    const statusEl = document.getElementById('signModalStatus');
+    const cryptoFields = document.getElementById('signCryptoProFields');
+    if (mode === 'cryptopro') cryptoFields.style.display = 'block';
+
+    try {
+        const token = localStorage.getItem('token');
+        const [canRes, prepRes, statusRes] = await Promise.all([
+            fetch(`/api/documents/${docId}/can-sign`, { headers: { 'Authorization': `Bearer ${token}` } }),
+            mode === 'cryptopro' ? fetch(`/api/documents/${docId}/sign/cryptopro/prepare`, { headers: { 'Authorization': `Bearer ${token}` } }) : Promise.resolve(null),
+            mode === 'cryptopro' ? fetch('/api/signature-provider/status', { headers: { 'Authorization': `Bearer ${token}` } }) : Promise.resolve(null)
+        ]);
+
+        const canData = await canRes.json().catch(() => ({}));
+        if (!canRes.ok || !canData.allowed) {
+            throw new Error(canData.error || canData.reason || 'Подписание недоступно');
+        }
+
+        if (mode === 'cryptopro') {
+            const prep = prepRes ? await prepRes.json().catch(() => ({})) : {};
+            const st = statusRes ? await statusRes.json().catch(() => ({})) : {};
+            if (!prepRes || !prepRes.ok) throw new Error(prep.error || 'Не удалось подготовить данные для ЭЦП');
+
+            const certInput = document.getElementById('signCertSubject');
+            if (certInput && st.publicCertHint) certInput.placeholder = st.publicCertHint;
+
+            statusEl.innerHTML =
+                `Файл версии: <b>${escapeHtml(prep.version?.file_name || 'версия')}</b><br>` +
+                `Хэш (SHA-256): <code style="word-break:break-all;">${escapeHtml(prep.file_hash || '')}</code><br>` +
+                `Статус КриптоПро: ${escapeHtml(st.message || prep.status?.message || '—')}`;
+            window.__signModalPrepare = prep;
+        } else {
+            statusEl.textContent = 'Будет создана внутренняя простая подпись (HMAC) для текущей версии документа.';
+        }
+    } catch (error) {
+        statusEl.textContent = error.message || 'Ошибка подготовки подписи';
+        const btn = document.getElementById('confirmSignBtn');
+        if (btn) btn.disabled = true;
+        return;
+    }
+
+    document.getElementById('confirmSignBtn').onclick = async () => {
+        if (mode === 'cryptopro') await doCryptoProSign(docId);
+        else await doSimpleSign(docId);
+    };
+}
+
+async function doSimpleSign(docId) {
+    const btn = document.getElementById('confirmSignBtn');
+    btn.disabled = true;
+    btn.textContent = 'Подписание...';
+    try {
+        const token = localStorage.getItem('token');
+        const comment = document.getElementById('signComment')?.value.trim() || null;
+        const response = await fetch(`/api/documents/${docId}/sign`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({ comment })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Ошибка подписания');
+        closeSignModal();
+        showToast(data.is_finished ? 'Документ подписан' : 'Подпись сохранена, документ передан дальше', 'success');
+        await loadDocumentForView(docId);
+    } catch (error) {
+        console.error('Simple sign error:', error);
+        showToast(error.message || 'Ошибка подписания', 'error');
+        btn.disabled = false;
+        btn.textContent = 'Подписать';
+    }
+}
+
+async function doCryptoProSign(docId) {
+    const btn = document.getElementById('confirmSignBtn');
+    btn.disabled = true;
+    btn.textContent = 'Отправка...';
+    try {
+        const token = localStorage.getItem('token');
+        const comment = document.getElementById('signComment')?.value.trim() || null;
+        const cms = document.getElementById('signCmsData')?.value.trim();
+        const cert_subject = document.getElementById('signCertSubject')?.value.trim() || null;
+        const cert_serial = document.getElementById('signCertSerial')?.value.trim() || null;
+        if (!cms) throw new Error('Вставьте CMS/CAdES подпись (Base64)');
+
+        const prep = window.__signModalPrepare || {};
+        const response = await fetch(`/api/documents/${docId}/sign/cryptopro`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({
+                comment,
+                cms_signature: cms,
+                signature_format: 'cades_bes',
+                cert_subject,
+                cert_serial,
+                hash_algorithm: prep.hash_algorithm || 'SHA-256',
+                signed_payload_hash: prep.payload_hash || null
+            })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Ошибка ЭЦП-подписания');
+        closeSignModal();
+        const verMsg = data.verification?.message ? ` ${data.verification.message}` : '';
+        showToast((data.is_finished ? 'Документ подписан ЭЦП.' : 'ЭЦП сохранена, документ передан дальше.') + verMsg, 'success');
+        await loadDocumentForView(docId);
+    } catch (error) {
+        console.error('CryptoPro sign error:', error);
+        showToast(error.message || 'Ошибка ЭЦП-подписания', 'error');
+        btn.disabled = false;
+        btn.textContent = 'Отправить ЭЦП';
+    }
+}
+
+window.openSignModal = openSignModal;
+window.closeSignModal = closeSignModal;

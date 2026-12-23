@@ -129,13 +129,39 @@ const dangerousUploadExt = new Set(['.html', '.htm', '.svg', '.js', '.mjs', '.js
 const uploadsPath = path.join(__dirname, '../uploads');
 console.log('Uploads path:', uploadsPath);
 
-const maintenanceAllowedPrefixes = ['/materials/', '/styles/'];
-const maintenanceAllowedExact = new Set(['/html/error-503.html', '/materials/cat_right.png', '/materials/logo+fon.svg', '/styles/main.css', '/styles/error-pages.css']);
+const MAINTENANCE_MODE = process.env.MAINTENANCE_MODE === 'true';
+const maintenanceBypassPaths = new Set(['/healthz', '/readyz']);
+const maintenanceAllowedExact = new Set([
+    '/html/error-503.html',
+    '/html/error-404.html',
+    '/html/error-500.html',
+    '/materials/cat_right.png',
+    '/materials/logo+fon.svg',
+    '/styles/main.css',
+    '/styles/error-pages.css'
+]);
+const wantsHtml = (req) => {
+    if ((req.originalUrl || req.url || '').startsWith('/api/')) return false;
+    const accept = String(req.headers.accept || '');
+    return req.method === 'GET' && accept.includes('text/html');
+};
+const sendErrorPage = (res, status, pageName) => {
+    return res.status(status).sendFile(path.join(__dirname, '../public/html', pageName), (err) => {
+        if (err && !res.headersSent) {
+            const msg = status === 503
+                ? 'Система временно недоступна: идут технические работы'
+                : status === 404
+                    ? 'Страница не найдена'
+                    : 'Внутренняя ошибка сервера';
+            res.status(status).type('text/plain; charset=utf-8').send(msg);
+        }
+    });
+};
 const maintenanceMiddleware = (req, res, next) => {
     if (!MAINTENANCE_MODE) return next();
     const reqPath = (req.originalUrl || req.url || '').split('?')[0];
     if (maintenanceBypassPaths.has(reqPath)) return next();
-    if (maintenanceAllowedExact.has(reqPath) || maintenanceAllowedPrefixes.some(p => reqPath.startsWith(p)) && (reqPath.includes('cat_right') || reqPath.includes('logo+fon') || reqPath.includes('main.css') || reqPath.includes('error-pages.css'))) return next();
+    if (maintenanceAllowedExact.has(reqPath)) return next();
     if ((req.originalUrl || req.url || '').startsWith('/api/')) {
         return res.status(503).json({ error: 'Система временно недоступна: идут технические работы' });
     }
@@ -146,6 +172,21 @@ const maintenanceMiddleware = (req, res, next) => {
 };
 
 app.use(maintenanceMiddleware);
+
+// Проверки доступности работают даже в режиме технических работ (см. maintenanceBypassPaths).
+app.get('/healthz', (req, res) => {
+    res.json({ status: 'ok', maintenance: MAINTENANCE_MODE });
+});
+app.get('/readyz', async (req, res) => {
+    try {
+        await query('SELECT 1');
+        res.json({ status: 'ok', database: 'ok', maintenance: MAINTENANCE_MODE });
+    } catch (error) {
+        console.error('Readyz DB check failed:', error.message);
+        res.status(503).json({ status: 'error', database: 'unavailable' });
+    }
+});
+
 app.use('/uploads', express.static(uploadsPath, {
     setHeaders: (res, filePath) => {
         staticHeaders(res);
@@ -159,24 +200,6 @@ app.use('/uploads', express.static(uploadsPath, {
 
 app.use(express.static(path.join(__dirname, '../public'), { setHeaders: staticHeaders }));
 app.use('/html', express.static(path.join(__dirname, '../public/html'), { setHeaders: staticHeaders }));
-
-const MAINTENANCE_MODE = process.env.MAINTENANCE_MODE === 'true';
-const maintenanceBypassPaths = new Set(['/healthz', '/readyz']);
-const wantsHtml = (req) => {
-    if ((req.originalUrl || req.url || '').startsWith('/api/')) return false;
-    const accept = String(req.headers.accept || '');
-    return req.method === 'GET' && accept.includes('text/html');
-};
-const sendErrorPage = (res, status, pageName) => {
-    return res.status(status).sendFile(path.join(__dirname, '../public/html', pageName), (err) => {
-        if (err && !res.headersSent) {
-            const msg = status === 503 ? 'Система временно недоступна: идут технические работы'
-                : status === 404 ? 'Страница не найдена'
-                : 'Внутренняя ошибка сервера';
-            res.status(status).type('text/plain; charset=utf-8').send(msg);
-        }
-    });
-};
 
 
 // =====================================================

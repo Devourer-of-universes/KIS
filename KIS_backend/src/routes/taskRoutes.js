@@ -151,7 +151,20 @@ router.post('/tasks', authMiddleware, async (req, res) => {
         }
 
         const { start, end } = validateDateOrder(startDate, dueDate);
-        const validPriority = ['low', 'medium', 'high', 'critical'].includes(priority) ? priority : 'medium';
+        const normalizePriority = (value) => ({
+            'низкий': 'low',
+            'средний': 'medium',
+            'высокий': 'high',
+            'критический': 'critical',
+            'low': 'low',
+            'medium': 'medium',
+            'high': 'high',
+            'critical': 'critical'
+        }[String(value || '').trim().toLowerCase()] || null);
+        const normalizedPriority = priority ? normalizePriority(priority) : 'medium';
+        if (priority && !normalizedPriority) {
+            return res.status(400).json({ error: 'Некорректный приоритет' });
+        }
 
         // Системный администратор невидим и не может быть исполнителем.
         if (assignedTo && !isSuperAdminRequester(req) && await isSuperAdminId(assignedTo)) {
@@ -171,7 +184,7 @@ router.post('/tasks', authMiddleware, async (req, res) => {
             RETURNING *
         `, [
             title.trim(), description, userId, assignedTo || null, departmentId || null,
-            start, end, validPriority, tags || [],
+            start, end, (normalizedPriority || 'medium'), tags || [],
             customFieldsJson, templateId || null
         ]);
 
@@ -196,7 +209,18 @@ router.put('/tasks/:id', authMiddleware, async (req, res) => {
         if (status !== undefined && !allowedStatuses.includes(status)) {
             return res.status(400).json({ error: 'Недопустимый статус задачи' });
         }
-        if (priority !== undefined && !['low', 'medium', 'high', 'critical'].includes(priority)) {
+        const normalizePriority = (value) => ({
+            'низкий': 'low',
+            'средний': 'medium',
+            'высокий': 'high',
+            'критический': 'critical',
+            'low': 'low',
+            'medium': 'medium',
+            'high': 'high',
+            'critical': 'critical'
+        }[String(value || '').trim().toLowerCase()] || null);
+        const normalizedPriority = priority === undefined ? undefined : normalizePriority(priority);
+        if (priority !== undefined && !normalizedPriority) {
             return res.status(400).json({ error: 'Недопустимый приоритет задачи' });
         }
         const safeProgress = progress === undefined ? undefined : validateProgress(progress);
@@ -228,7 +252,7 @@ router.put('/tasks/:id', authMiddleware, async (req, res) => {
         if (departmentId !== undefined) { updates.push(`department_id = $${idx++}`); values.push(departmentId); }
         if (startDate !== undefined) { updates.push(`start_date = $${idx++}`); values.push(start); }
         if (dueDate !== undefined) { updates.push(`due_date = $${idx++}`); values.push(end); }
-        if (priority !== undefined) { updates.push(`priority = $${idx++}`); values.push(priority); }
+        if (priority !== undefined) { updates.push(`priority = ${idx++}`); values.push(normalizedPriority); }
         if (status !== undefined) { updates.push(`status = $${idx++}`); values.push(status); }
         if (tags !== undefined) { updates.push(`tags = $${idx++}`); values.push(tags); }
         if (customFields !== undefined) { 

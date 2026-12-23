@@ -56,6 +56,49 @@ currentGanttDate = weekStart;
 currentCalendarDate = new Date(now);
 
 // =====================================================
+// АВТОСОХРАНЕНИЕ НЕСОХРАНЁННЫХ ФОРМ В КЭШ
+// =====================================================
+let taskCreateFormCache = null;
+let taskEditFormCache = null;
+
+function ensureTaskCreateFormCache() {
+    if (taskCreateFormCache || !window.KISFormCache) return taskCreateFormCache;
+    taskCreateFormCache = window.KISFormCache.bind('#googleFormBody', 'task-create:active', {
+        onRestore(entry) {
+            window.KISFormCache.restoreTaskUserTags(entry.data);
+            showToast(`Восстановлены несохранённые данные (${window.KISFormCache.formatSavedAt(entry.savedAt)})`, 'info');
+        }
+    });
+    return taskCreateFormCache;
+}
+
+function restoreTaskCreateFormCache() {
+    const controller = ensureTaskCreateFormCache();
+    if (controller) controller.restore();
+}
+
+function clearTaskCreateFormCache() {
+    if (taskCreateFormCache) taskCreateFormCache.clear();
+    else if (window.KISFormCache) window.KISFormCache.clear('task-create:active');
+}
+
+function bindTaskEditFormCache(taskId) {
+    if (!window.KISFormCache) return null;
+    if (taskEditFormCache) taskEditFormCache.detach();
+    const controller = window.KISFormCache.bind('#taskModal', `task-edit:${taskId}`, {
+        onRestore(entry) {
+            const progressInput = document.getElementById('taskProgressFull');
+            const progressLabel = document.getElementById('progressValueFull');
+            if (progressInput && progressLabel) progressLabel.textContent = `${progressInput.value || 0}%`;
+            showToast(`Восстановлены несохранённые изменения карточки (${window.KISFormCache.formatSavedAt(entry.savedAt)})`, 'info');
+        }
+    });
+    taskEditFormCache = controller;
+    controller.restore();
+    return controller;
+}
+
+// =====================================================
 // 2. УПРАВЛЕНИЕ ОКНАМИ (БАЗОВОЕ)
 // =====================================================
 // - openWindow()
@@ -2524,6 +2567,9 @@ function renderTaskFull(task) {
     
     // Загружаем комментарии
     loadCommentsFull(task.id);
+
+    // Восстанавливаем несохранённые изменения карточки из кэша
+    bindTaskEditFormCache(task.id);
 }
 
 function updateStatusBadgeFull(status) {
@@ -2657,6 +2703,7 @@ function renderCommentsFull(comments) {
         
         if (response.ok) {
             const data = await response.json();
+            if (taskEditFormCache) taskEditFormCache.clear();
             showToast('Задача сохранена', 'success');
             await loadTasks();
             await loadCalendarEvents();
@@ -2708,6 +2755,7 @@ function renderCommentsFull(comments) {
 
 // Переопределяем closeTaskModal для новой модалки
 function closeTaskModal() {
+    if (taskEditFormCache) taskEditFormCache.flush();
     closeModal('taskModal');
     currentTaskIdFull = null;
 }
@@ -3571,6 +3619,9 @@ function renderSimpleTaskForm() {
     
     // Загружаем пользователей для селектов
     loadTaskUsers();
+
+    // Восстанавливаем несохранённые данные формы из кэша
+    restoreTaskCreateFormCache();
 }
 // =====================================================
 // 8.6 ОТКРЫТИЕ ЗАДАЧИ ИЗ ШАБЛОНА (В GOOGLE FORMS СТИЛЕ)
@@ -4157,6 +4208,9 @@ function renderGoogleForm(template) {
     
     // Инициализируем обработчики для динамических полей
     initGoogleFormHandlers(templateData);
+
+    // Восстанавливаем несохранённые данные формы из кэша
+    restoreTaskCreateFormCache();
 }
 
 // Рендер одного поля
@@ -4633,6 +4687,7 @@ function collectFormData() {
         
         if (response.ok) {
             const result = await response.json();
+            clearTaskCreateFormCache();
             showToast('Задача успешно создана', 'success');
             closeTaskFromTemplate();
             await loadTasks();

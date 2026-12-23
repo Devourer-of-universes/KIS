@@ -193,7 +193,7 @@
                 <section id="system-section" class="admin-section">
                     <div class="section-header">
                         <h2><img src="../materials/icons8-настройки-96.png" class="ui-icon ui-icon-inline" alt=""> Системные настройки</h2>
-                        <div>
+                        <div style="display: flex; flex-direction: row; justify-content: space-between; width: 300px;">
                             <button class="buttonbase" id="resetSettingsBtn" style="background-color: #6c757d;">↺ Сбросить</button>
                             <button class="buttonbase" id="saveSystemSettings">Сохранить настройки</button>
                         </div>
@@ -997,16 +997,9 @@
                                 <label for="roleName">Название роли *</label>
                                 <input type="text" id="roleName" name="name" required>
                             </div>
-                            <div class="form-group">
-                                <label for="roleCode">Код роли (необязательно)</label>
-                                <input type="text" id="roleCode" name="code" placeholder="Например: manager">
-                                <small>Латиницей, без пробелов</small>
-                            </div>
+                            
                         </div>
-                        <div class="form-group">
-                            <label for="roleDescription">Описание</label>
-                            <textarea id="roleDescription" rows="2"></textarea>
-                        </div>
+                        
                     </div>
 
                     <div class="form-section">
@@ -1065,7 +1058,7 @@
                     <div class="form-section">
                         <h3>Дополнительные настройки</h3>
                         <div class="form-checkbox">
-                            <label><input type="checkbox" name="is_default" id="roleIsDefault"> Роль по умолчанию для новых пользователей</label>
+                            
                         </div>
                     </div>
                 </form>
@@ -1386,6 +1379,7 @@
     <script src="../scripts/templates-collection.js"></script>
     <script src="../scripts/admin-templates.js"></script>
     <script src="../scripts/admin-reports.js"></script>
+    <script src="../scripts/form-cache.js"></script>
     <script src="../scripts/admin.js"></script>
 </body>
 </html>

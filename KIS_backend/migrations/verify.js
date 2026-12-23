@@ -60,13 +60,13 @@ async function main() {
         );
         const createAllDocumentsPermission = await client.query(
             `SELECT name FROM roles
-             WHERE name IN ('admin', 'Делопроизводитель')
+             WHERE name IN ('Суперадминистратор', 'Администратор', 'Делопроизводитель', 'admin')
                AND (permissions->'templates'->>'create_all_documents' = 'true'
                     OR permissions->'templates'->>'create_all' = 'true')`
         );
         const createAllTasksPermission = await client.query(
             `SELECT name FROM roles
-             WHERE name = 'admin'
+             WHERE name IN ('Суперадминистратор', 'Администратор', 'admin')
                AND permissions->'templates'->>'create_all_tasks' = 'true'`
         );
         const clerkRegistrationPermission = await client.query(

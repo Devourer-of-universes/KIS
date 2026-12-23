@@ -485,7 +485,16 @@ function openDocSingleModal(modalId) {
     openModal(modalId);
 }
 
+let adminRoleFormCache = null;
+let adminUserFormCache = null;
+
+function flushAdminFormCaches() {
+    if (adminRoleFormCache) adminRoleFormCache.flush();
+    if (adminUserFormCache) adminUserFormCache.flush();
+}
+
 function closeModal(modalId) {
+    flushAdminFormCaches();
     const modal = document.getElementById(modalId);
     if (modal) {
         modal.classList.remove('active');
@@ -557,11 +566,13 @@ let currentEditingUserId = null;
 }
 // Открытие модалки (создание или редактирование)
 
-function openUserModal(userId = null) {
+async function openUserModal(userId = null) {
     currentEditingUserId = userId;
     const modal = document.getElementById('addUserModal');
     const title = modal.querySelector('.modal-header h2');
     const submitBtn = document.getElementById('saveUserBtn');
+
+    if (adminUserFormCache) { adminUserFormCache.detach(); adminUserFormCache = null; }
     
     // Очищаем форму
     document.getElementById('addUserForm').reset();
@@ -570,7 +581,7 @@ function openUserModal(userId = null) {
     if (userId) {
         title.textContent = 'Редактирование пользователя';
         submitBtn.textContent = 'Сохранить изменения';
-        loadUserDataToForm(userId);
+        await loadUserDataToForm(userId);
         // При редактировании скрываем поле пароля или делаем необязательным
         const passwordGroup = document.querySelector('#userPassword').closest('.form-group');
         if (passwordGroup) passwordGroup.style.display = 'none';
@@ -586,7 +597,16 @@ function openUserModal(userId = null) {
         generateRandomPasswordField();
         
         // Загружаем роли
-        loadRolesForUserForm();
+        await loadRolesForUserForm();
+    }
+
+    if (window.KISFormCache) {
+        adminUserFormCache = window.KISFormCache.bind('#addUserForm', `admin-user:${userId || 'new'}`, {
+            onRestore(entry) {
+                showToast(`Восстановлены несохранённые данные (${window.KISFormCache.formatSavedAt(entry.savedAt)})`, 'info');
+            }
+        });
+        adminUserFormCache.restore();
     }
     
     openDocSingleModal('addUserModal');
@@ -808,6 +828,7 @@ document.getElementById('addUserForm')?.addEventListener('submit', async (e) => 
             throw new Error(error.error || 'Operation failed');
         }
         
+        if (adminUserFormCache) adminUserFormCache.clear();
         closeModal('addUserModal');
         loadUsers(currentPage, currentSearchTerm);
         showToast(currentEditingUserId ? 'Пользователь обновлён' : 'Пользователь создан', 'success');
@@ -2298,15 +2319,17 @@ function getRoleCheckbox(id, fallback = false) {
 }
 
 // Открытие модалки создания/редактирования роли
-function openRoleModal(roleId = null) {
+async function openRoleModal(roleId = null) {
     currentEditingRoleId = roleId;
     const modal = document.getElementById('roleEditorModal');
     const title = document.getElementById('roleModalTitle');
     const form = document.getElementById('roleEditorForm');
+
+    if (adminRoleFormCache) { adminRoleFormCache.detach(); adminRoleFormCache = null; }
     
     if (roleId) {
         title.textContent = 'Редактирование роли';
-        loadRoleData(roleId);
+        await loadRoleData(roleId);
     } else {
         title.textContent = 'Создание новой роли';
         form.reset();
@@ -2314,10 +2337,17 @@ function openRoleModal(roleId = null) {
         currentEditingRoleId = null;
         const saveBtn = document.querySelector('#roleEditorForm button[type="submit"], #saveRoleBtn');
         if (saveBtn) { saveBtn.style.display = ''; saveBtn.disabled = false; }
-        const codeField = document.getElementById('roleCode');
-        if (codeField) codeField.disabled = false;
-        document.getElementById('roleName').disabled = false;
-        document.getElementById('roleDescription').disabled = false;
+        const roleNameInput = document.getElementById('roleName');
+        if (roleNameInput) roleNameInput.disabled = false;
+    }
+
+    if (window.KISFormCache) {
+        adminRoleFormCache = window.KISFormCache.bind('#roleEditorForm', `admin-role:${roleId || 'new'}`, {
+            onRestore(entry) {
+                showToast(`Восстановлены несохранённые данные роли (${window.KISFormCache.formatSavedAt(entry.savedAt)})`, 'info');
+            }
+        });
+        adminRoleFormCache.restore();
     }
     
     openDocSingleModal('roleEditorModal');
@@ -2338,31 +2368,16 @@ function openRoleModal(roleId = null) {
         
         const isSystem = role.id === 1;
         
-        document.getElementById('roleName').value = role.name;
-        document.getElementById('roleCode').value = role.code || role.name.toLowerCase().replace(/\s/g, '_');
-        document.getElementById('roleDescription').value = role.description || '';
+        setRoleField('roleName', 'value', role.name || '');
         
-        // Блокируем поля для системных ролей
+        // Блокируем поля для системной роли (Суперадминистратор)
         if (isSystem) {
-            document.getElementById('roleName').disabled = true;
-            document.getElementById('roleCode').disabled = true;
-            document.getElementById('roleDescription').disabled = true;
+            setRoleField('roleName', 'disabled', true);
             document.querySelectorAll('.permission-select').forEach(select => select.disabled = true);
-            setRoleField('roleIsDefault', 'disabled', true);
-            setRoleField('roleCanDelegate', 'disabled', true);
-            setRoleField('roleIsSystem', 'disabled', true);
-            setRoleField('rolePriority', 'disabled', true);
             document.querySelectorAll('.preset-btn').forEach(btn => btn.disabled = true);
         } else {
-            // Разблокируем
-            document.getElementById('roleName').disabled = false;
-            document.getElementById('roleCode').disabled = false;
-            document.getElementById('roleDescription').disabled = false;
+            setRoleField('roleName', 'disabled', false);
             document.querySelectorAll('.permission-select').forEach(select => select.disabled = false);
-            setRoleField('roleIsDefault', 'disabled', false);
-            setRoleField('roleCanDelegate', 'disabled', false);
-            setRoleField('roleIsSystem', 'disabled', false);
-            setRoleField('rolePriority', 'disabled', false);
             document.querySelectorAll('.preset-btn').forEach(btn => btn.disabled = false);
         }
         
@@ -2371,16 +2386,8 @@ function openRoleModal(roleId = null) {
             loadPermissionsToForm(role.permissions);
         }
         
-        // Дополнительные настройки
-        setRoleField('roleIsDefault', 'checked', role.is_default || false);
-        setRoleField('roleCanDelegate', 'checked', role.can_delegate !== false);
-        setRoleField('roleIsSystem', 'checked', role.is_system || false);
-        setRoleField('rolePriority', 'value', role.priority || 'medium');
-        
         // Для системной роли (суперадминистратор) скрываем сохранение
         const saveBtn = document.querySelector('#roleEditorForm button[type="submit"], #saveRoleBtn');
-        const codeField = document.getElementById('roleCode');
-        if (codeField) codeField.disabled = isSystem || !!roleId; // код не редактируем после создания
         if (saveBtn) {
             saveBtn.style.display = isSystem ? 'none' : '';
             saveBtn.disabled = !!isSystem;
@@ -2459,12 +2466,8 @@ function getRoleFormData() {
 
 // Загрузка данных роли в форму
 function loadRoleToForm(role) {
-    document.getElementById('roleName').value = role.name;
-    document.getElementById('roleCode').value = role.code || '';
-    document.getElementById('roleDescription').value = role.description || '';
+    setRoleField('roleName', 'value', role.name || '');
     setRoleField('adminPanelAccess', 'checked', role.permissions?.admin_panel === true || role.permissions?.admin_panel?.access === true);
-    setRoleField('roleIsDefault', 'checked', role.is_default || false);
-    setRoleField('roleIsSystem', 'checked', role.is_system || false);
     
     // Загружаем права
     const permissions = role.permissions || {};
@@ -2526,6 +2529,7 @@ document.getElementById('roleEditorForm')?.addEventListener('submit', async func
             throw new Error(error.error);
         }
         
+        if (adminRoleFormCache) adminRoleFormCache.clear();
         closeModal('roleEditorModal');
         loadRoles();
         showToast(currentEditingRoleId ? 'Роль обновлена' : 'Роль создана', 'success');

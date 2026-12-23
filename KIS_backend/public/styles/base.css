@@ -8109,6 +8109,7 @@ table td{
 .adv-search-toggle .ui-icon-sm {
   width: 16px;
   height: 16px;
+  filter: none;
 }
 .adv-filter-row th {
   padding: 8px 8px;

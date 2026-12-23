@@ -15,7 +15,8 @@ let docCreateState = {
     fieldValues: {},
     attachments: [],
     currentDocumentId: null,
-    isEdit: false
+    isEdit: false,
+    cacheKey: null
 };
 
 // Поля-даты и пары, для которых дата начала не может быть позже окончания.
@@ -103,7 +104,8 @@ function openDocumentCreate() {
         fieldValues: {},
         attachments: [],
         currentDocumentId: null,
-        isEdit: false
+        isEdit: false,
+        cacheKey: null
     };
     
     openWindow('base-section-doc-new');
@@ -454,6 +456,59 @@ function filterDocTemplateCards(searchText) {
 // КАРТОЧКА ДОКУМЕНТА
 // =====================================================
 
+let _docCacheTimer = null;
+
+function cacheDocForm() {
+    if (!docCreateState.cacheKey || !window.KISFormCache) return;
+    const container = document.getElementById('docFormFields');
+    const domValues = container ? window.KISFormCache.capture(container) : {};
+    window.KISFormCache.save(docCreateState.cacheKey, {
+        fieldValues: docCreateState.fieldValues,
+        domValues
+    });
+}
+
+function scheduleDocFormCache() {
+    if (!docCreateState.cacheKey) return;
+    clearTimeout(_docCacheTimer);
+    _docCacheTimer = setTimeout(() => {
+        _docCacheTimer = null;
+        cacheDocForm();
+    }, 300);
+}
+
+function flushDocFormCache() {
+    clearTimeout(_docCacheTimer);
+    _docCacheTimer = null;
+    cacheDocForm();
+}
+
+function clearDocFormCache() {
+    clearTimeout(_docCacheTimer);
+    _docCacheTimer = null;
+    if (docCreateState.cacheKey && window.KISFormCache) {
+        window.KISFormCache.clear(docCreateState.cacheKey);
+    }
+}
+
+function restoreDocFormCache() {
+    if (!docCreateState.cacheKey || !window.KISFormCache) return false;
+    const entry = window.KISFormCache.load(docCreateState.cacheKey);
+    if (!entry || !entry.data) return false;
+    const { fieldValues, domValues } = entry.data;
+    const hasData = fieldValues && Object.values(fieldValues)
+        .some(v => v !== '' && v !== false && v !== null && v !== undefined);
+    if (!hasData) return false;
+
+    docCreateState.fieldValues = { ...docCreateState.fieldValues, ...fieldValues };
+    renderDocumentForm();
+    const container = document.getElementById('docFormFields');
+    if (domValues && container) window.KISFormCache.restore(container, domValues);
+    refreshDocumentPreview();
+    showToast(`Восстановлены несохранённые данные (${window.KISFormCache.formatSavedAt(entry.savedAt)})`, 'info');
+    return true;
+}
+
 function openDocumentCardSimple() {
     // Простой документ — только название и описание
     document.getElementById('docEditorTitle').textContent = ' Новый документ';
@@ -465,10 +520,11 @@ function openDocumentCardSimple() {
     badge.className = 'doc-editor-status-badge draft';
     
     docCreateState.fieldValues = {};
+    docCreateState.cacheKey = 'document-card:simple';
     
     // Рендерим форму с базовыми полями
     renderSimpleDocumentForm();
-    refreshDocumentPreview();
+    if (!restoreDocFormCache()) refreshDocumentPreview();
     
     openWindow('base-section-document-card');
 }
@@ -477,6 +533,7 @@ function openDocumentCardWithTemplate(template, type) {
     docCreateState.selectedType = type;
     docCreateState.selectedTemplate = template;
     docCreateState.fieldValues = {};
+    docCreateState.cacheKey = `document-card:template:${template?.id || 'unknown'}`;
     
     document.getElementById('docEditorTitle').textContent = ' Новый документ';
     document.getElementById('docEditorTypeName').textContent = type?.name || '—';
@@ -494,7 +551,7 @@ function openDocumentCardWithTemplate(template, type) {
     }
     
     renderDocumentForm();
-    refreshDocumentPreview();
+    if (!restoreDocFormCache()) refreshDocumentPreview();
     
     openWindow('base-section-document-card');
 }
@@ -617,6 +674,7 @@ function renderDocumentForm() {
 
 function onDocFieldChange(key, value) {
     docCreateState.fieldValues[key] = value;
+    scheduleDocFormCache();
     if (DOC_DATE_FIELDS.includes(key)) {
         syncDocDateBounds();
         const pair = DOC_DATE_PAIRS.find(([startKey, endKey]) => startKey === key || endKey === key);
@@ -790,7 +848,8 @@ function debouncedRefreshPreview() {
         
         const result = await response.json();
         docCreateState.currentDocumentId = result.document?.id;
-        
+        clearDocFormCache();
+
         showToast('Документ сохранён', 'success');
         
         // Возвращаемся в реестр "Недавние"
@@ -803,6 +862,7 @@ function debouncedRefreshPreview() {
 }
 
 function closeDocumentEditor() {
+    flushDocFormCache();
     openWindow('base-section-doc-last');
     if (typeof loadDocuments === 'function') {
         loadDocuments('recent');
@@ -887,6 +947,7 @@ window.openUserSelectorForDocField = function(fieldKey) {
                     full_name: `${user.surname || ''} ${user.name || ''}`.trim()
                 };
                 renderDocumentForm();
+                flushDocFormCache();
                 refreshDocumentPreview();
             }
         }
@@ -985,6 +1046,7 @@ function selectCounterpartyForDocField(fieldKey, cpId, cpName) {
         name: cpName
     };
     renderDocumentForm();
+    flushDocFormCache();
     refreshDocumentPreview();
     closeCounterpartyPickerModal();
 }
